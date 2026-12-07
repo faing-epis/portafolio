@@ -1,594 +1,673 @@
 <!DOCTYPE html>
 <html lang="es">
-
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <title>Gestor de Informes Académicos - Visión 2025</title>
-
-    <!-- Fuentes de Google -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Segoe+UI:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap"
-        rel="stylesheet">
-
-    <!-- Enlace a la hoja de estilos externa -->
-    <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Portal Docente — Portafolio Académico EPIS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="style.css" />
 </head>
+<body class="bg-[#F7F9FC] text-slate-800 antialiased text-[13px]">
 
-<body>
+  <!-- SPLASH DE CARGA -->
+  <div id="splashScreen" class="fixed inset-0 z-50 bg-[#F7F9FC]/80 backdrop-blur-md flex items-center justify-center transition-opacity duration-300">
+    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xl p-7 w-full max-w-xs text-center space-y-4">
+      <div class="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-blue-700 to-teal-600 text-white flex items-center justify-center shadow-md font-bold text-base">
+        EP
+      </div>
+      <div>
+        <div class="text-base font-bold text-slate-900">Portafolio EPIS</div>
+        <p id="splashText" class="text-sm text-slate-600 mt-1">Cargando semestre académico...</p>
+      </div>
+      <div class="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+        <div class="h-full bg-gradient-to-r from-blue-700 to-teal-600 rounded-full splash-bar"></div>
+      </div>
+    </div>
+  </div>
 
-    <!-- MODAL DE SELECCIÓN DE SEMESTRE -->
-    <div id="semesterModal" class="modal-overlay">
-        <div class="modal-content">
-            <h2>Seleccione el Semestre</h2>
-            <select id="semesterSelector">
-                <option value="2026-2">2026-2</option>
-                <option value="2026-1">2026-1</option>
-                <option value="2025-2">2025-2</option>
+  <!-- LOGIN DOCENTE -->
+  <div id="guestShell" class="min-h-screen flex items-center justify-center p-4 sm:p-6 bg-[radial-gradient(ellipse_at_top,_rgba(29,78,216,0.11),_transparent_58%)]">
+    <div class="bg-white rounded-[28px] border border-slate-200/90 shadow-[0_28px_70px_-18px_rgba(15,23,42,0.22)] max-w-[440px] w-full overflow-visible">
+      <div class="relative bg-[#0F294D] px-8 pt-8 pb-8 text-white rounded-t-[28px] overflow-hidden">
+        <div class="hero-gradient absolute inset-0"></div>
+        <div class="relative z-10 space-y-5">
+          <div class="flex items-center justify-between gap-3">
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/10 border border-white/20 text-[10px] font-bold uppercase tracking-wider text-blue-100">
+              <span class="w-1.5 h-1.5 rounded-full bg-teal-300"></span> EPIS · UPT
+            </span>
+            <select id="semesterSelector" aria-label="Seleccionar semestre" class="px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-white font-semibold text-xs border border-white/25 focus:outline-none cursor-pointer [&>option]:text-slate-900">
+              <option value="2026-2">2026-2</option>
+              <option value="2026-1">2026-1</option>
+              <option value="2025-2">2025-2</option>
             </select>
-            <button id="loadSemesterBtn" class="btn primary" style="width: 100%; margin-top: 16px;">Cargar
-                Datos</button>
-            <div id="semesterLoader">
-                <div class="spinner" style="margin: 20px auto 0;"></div>
+          </div>
+          <div class="flex items-center gap-4">
+            <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-white/20 to-white/5 backdrop-blur-md border border-white/25 text-white flex items-center justify-center font-extrabold text-lg shadow-inner shrink-0">EP</div>
+            <div>
+              <h1 class="text-xl font-bold tracking-tight text-white">Portal Docente</h1>
+              <p class="text-xs text-blue-100/90 mt-1">Portafolio Académico &amp; Gestión de Informes</p>
             </div>
+          </div>
         </div>
+      </div>
+
+      <div class="px-8 py-8 space-y-5 text-xs">
+        <div>
+          <label for="teacherInput" class="block font-semibold text-slate-600 mb-2">Docente (apellido, usuario o correo)</label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+            </span>
+            <input id="teacherInput" name="epis_docente_lookup" type="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Escribe tu apellido o nombre..." class="w-full h-11 pl-10 pr-10 rounded-xl bg-slate-50/80 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 focus:bg-white transition-all" />
+            <button type="button" onclick="toggleTeacherSuggestions()" title="Ver lista de docentes" class="absolute inset-y-0 right-2.5 flex items-center px-1.5 text-slate-400 hover:text-blue-700">▾</button>
+            <div id="suggestions" class="hidden absolute left-0 right-0 top-[calc(100%+6px)] z-50 bg-white border border-slate-200 rounded-2xl shadow-2xl max-h-64 overflow-y-auto divide-y divide-slate-100"></div>
+          </div>
+        </div>
+
+        <div>
+          <div class="flex items-center justify-between gap-2 mb-2">
+            <label for="guestPasswordInput" class="block font-semibold text-slate-600">Contraseña</label>
+            <button type="button" onclick="requestSelfPasswordReset()" class="text-[11px] font-semibold text-blue-700 hover:text-blue-900 hover:underline">¿Olvidaste tu contraseña?</button>
+          </div>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400 pointer-events-none">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+            </span>
+            <input id="guestPasswordInput" type="password" autocomplete="current-password" placeholder="Ingresa tu contraseña..." class="w-full h-11 pl-10 pr-11 rounded-xl bg-slate-50/80 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 focus:bg-white transition-all" />
+            <button id="guestPassToggleBtn" type="button" onclick="togglePasswordEye('guestPasswordInput', this)" aria-label="Mostrar u ocultar contraseña" title="Mostrar contraseña" class="absolute inset-y-0 right-2.5 px-1.5 flex items-center text-slate-400 hover:text-blue-700 transition-colors">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="guestLoginError" class="text-xs font-medium text-rose-600 text-center min-h-[16px]"></div>
+
+        <div class="pt-1 flex justify-center">
+          <button id="searchButton" type="button" class="inline-flex items-center justify-center gap-2.5 min-w-[220px] px-8 py-3 rounded-full bg-gradient-to-r from-[#1D4ED8] to-[#0F3D91] hover:from-[#2563EB] hover:to-[#1D4ED8] text-white text-sm font-bold shadow-[0_12px_26px_-6px_rgba(29,78,216,0.45)] hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer">
+            <span>Ingresar al Portal</span>
+            <span aria-hidden="true">→</span>
+          </button>
+        </div>
+
+        <div class="pt-4 border-t border-slate-100 flex flex-col items-center gap-1.5 text-center text-[11px] text-slate-400">
+          <span>Escuela Profesional de Ingeniería de Sistemas · UPT</span>
+          <span class="text-[10px] text-slate-400/80">Acceso docente con cuenta institucional o usuario asignado</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- WORKSPACE AUTENTICADO CON LATERAL FIJO ESTILO ADMIN -->
+  <div id="authenticatedWorkspace" class="hidden min-h-screen lg:h-screen lg:overflow-hidden">
+    <div id="mobileSidebarBackdrop" onclick="toggleTeacherMobileSidebar(false)" class="hidden fixed inset-0 z-30 bg-slate-900/30 backdrop-blur-[2px] lg:hidden"></div>
+
+    <!-- MENÚ LATERAL IZQUIERDO ANIMADO -->
+    <aside id="teacherSidebar" class="fixed inset-y-0 left-0 z-40 -translate-x-full lg:translate-x-0 lg:sticky lg:top-0 w-[268px] shrink-0 bg-white border-r border-slate-200/90 shadow-sm transition-all duration-300 ease-in-out h-screen overflow-hidden">
+      <div class="w-[268px] h-full flex flex-col justify-between">
+        <div class="p-4 space-y-5 overflow-y-auto">
+          <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-teal-500 text-white flex items-center justify-center text-xs font-bold shadow-sm">EP</div>
+              <div>
+                <div class="text-xs font-bold text-slate-900 leading-tight">EPIS · UPT</div>
+                <div class="text-[11px] text-slate-400">Portafolio Académico</div>
+              </div>
+            </div>
+            <button type="button" onclick="toggleTeacherSidebar(false)" title="Ocultar menú lateral" class="hidden lg:inline-flex p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 19l-7-7 7-7m8 14l-7-7 7-7"/></svg>
+            </button>
+            <button type="button" onclick="toggleTeacherMobileSidebar(false)" class="lg:hidden p-1.5 rounded-lg text-slate-400">✕</button>
+          </div>
+
+          <!-- ARCHIVOS EN DRIVE -->
+          <div class="space-y-2">
+            <div class="px-1.5 text-[10px] font-bold uppercase tracking-wider text-teal-700">Archivos en Drive</div>
+            <div id="docDriveSidebarSlot"></div>
+          </div>
+
+          <!-- CURSOS E INFORMES -->
+          <nav class="space-y-2 pt-3 border-t border-slate-100">
+            <div class="px-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Informes</div>
+            <div id="reportTypeSidebarList" class="space-y-1.5"></div>
+          </nav>
+
+          <!-- REPORTE PERSONAL -->
+          <div class="space-y-2 pt-3 border-t border-slate-100">
+            <div class="px-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">Seguimiento</div>
+            <div id="teacherReportSidebarSlot"></div>
+          </div>
+        </div>
+
+        <!-- PIE DEL LATERAL -->
+        <div class="p-3.5 border-t border-slate-200/80 bg-slate-50/80 space-y-2">
+          <select id="sidebarSemesterSelector" aria-label="Semestre" class="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 focus:outline-none focus:border-blue-500 cursor-pointer">
+            <option value="2026-2">Semestre 2026-2</option>
+            <option value="2026-1">Semestre 2026-1</option>
+            <option value="2025-2">Semestre 2025-2</option>
+          </select>
+          <div id="sidebarFooterActions" class="grid grid-cols-1 gap-1.5">
+            <a id="sidebarAdminLink" href="reporte.html" class="hidden px-2.5 py-2 rounded-xl bg-white border border-slate-200 text-[11px] font-semibold text-slate-600 hover:border-blue-300 hover:text-blue-700 text-center">Panel Admin</a>
+            <button id="sidebarLogoutBtn" type="button" class="px-2.5 py-2 rounded-xl bg-white border border-slate-200 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 hover:border-rose-300 text-center">Cerrar Sesión</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- CONTENIDO PRINCIPAL DERECHO (SIN BANNER SUPERIOR GIGANTE) -->
+    <div class="flex-1 min-w-0 flex flex-col lg:h-full lg:overflow-y-auto">
+      <!-- BARRA SUPERIOR LIMPIA -->
+      <header id="teacherAuthenticatedBar" class="sticky top-0 z-20 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-6 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <button type="button" onclick="toggleTeacherMobileSidebar(true)" class="lg:hidden p-2 rounded-lg bg-slate-100 text-slate-700">☰</button>
+          <button id="showTeacherSidebarBtn" type="button" onclick="toggleTeacherSidebar(true)" title="Mostrar menú lateral" class="hidden p-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors">☰</button>
+          <div id="teacherAvatarInitials" class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-teal-500 text-white font-bold text-xs flex items-center justify-center shrink-0">EP</div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h2 id="authTeacherName" class="text-sm font-bold text-slate-900 truncate">--</h2>
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Activo</span>
+            </div>
+            <div id="authTeacherMeta" class="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500 truncate">--</div>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <div id="adminImpersonateBar" class="hidden flex items-center gap-2 px-2.5 py-1 rounded-xl bg-indigo-50 border border-indigo-200">
+            <span class="px-1.5 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold uppercase">Admin</span>
+            <label for="adminTeacherSwitcher" class="text-[11px] font-semibold text-indigo-900 whitespace-nowrap">Ver como:</label>
+            <select id="adminTeacherSwitcher" class="px-2 py-1 rounded-lg bg-white border border-indigo-200 text-xs font-semibold text-slate-800 max-w-[220px] focus:outline-none cursor-pointer"></select>
+          </div>
+          <div class="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs tabular-nums">
+            <span class="text-slate-500">Avance:</span>
+            <span id="heroProgressBadge" class="font-bold text-slate-800">0%</span>
+            <span class="text-slate-300">·</span>
+            <span class="text-emerald-700 font-semibold"><span id="heroDoneDeliverables">0</span> listos</span>
+          </div>
+          <span class="hidden" id="statDoneCount">0</span><span class="hidden" id="statPendingCount">0</span><span class="hidden" id="statNewCount">0</span>
+          <button id="refreshWorkspaceBtn" type="button" class="px-3.5 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-slate-300 text-slate-700 text-xs font-semibold transition-colors">
+            Actualizar
+          </button>
+          <button id="logoutBtn" type="button" class="hidden">Salir</button>
+        </div>
+      </header>
+
+      <main class="p-4 sm:p-6 space-y-5 w-full">
+        <!-- BARRA BLANCA DE TÍTULO Y BÚSQUEDA -->
+        <section id="teacherFilterBar" class="bg-white rounded-2xl border border-slate-200/90 px-4 py-3 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-2.5">
+            <h3 id="activePhaseHeading" class="text-base font-bold text-slate-900">Mis Cursos</h3>
+            <span id="coursesCountLabel" class="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-semibold tabular-nums whitespace-nowrap">0 cursos</span>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <input id="courseSearchInput" type="text" placeholder="Buscar curso o código..." class="px-3.5 py-2 rounded-xl bg-[#F7F9FC] border border-slate-200 text-xs text-slate-800 w-full sm:w-56 focus:outline-none focus:border-blue-400" />
+            <select id="statusFilterSelect" aria-label="Filtrar por estado" class="px-3 py-2 rounded-xl bg-[#F7F9FC] border border-slate-200 text-xs font-semibold text-slate-700 focus:outline-none focus:border-blue-400 cursor-pointer">
+              <option value="all">Todos los estados</option>
+              <option value="Completado">Completados</option>
+              <option value="Pendiente">Pendientes</option>
+              <option value="Sin Registro">Sin Registro</option>
+            </select>
+            <button type="button" id="resetCourseFiltersBtn" class="px-2.5 py-2 rounded-xl text-xs font-semibold text-blue-700 hover:bg-blue-50">Limpiar</button>
+          </div>
+        </section>
+
+        <!-- GRILLA DE ASIGNATURAS CON BANNER PROPIO -->
+        <div id="courses-results" class="grid md:grid-cols-2 xl:grid-cols-3 gap-5"></div>
+
+        <!-- VISTA REPORTE PERSONAL DEL DOCENTE (MI CUMPLIMIENTO) -->
+        <section id="teacherReportView" class="hidden space-y-4"></section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL SELECTOR RÁPIDO DEL CURSO (CUANDO HACES CLIC EN UN CURSO) -->
+  <div id="courseHubModal" class="modal-overlay hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm items-center justify-center p-4">
+    <div class="bg-white rounded-3xl border border-slate-200/90 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)] max-w-lg w-full overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-3 bg-gradient-to-r from-blue-50/90 via-slate-50/80 to-teal-50/60">
+        <div class="flex items-start gap-3 min-w-0">
+          <div class="w-9 h-9 rounded-xl bg-blue-600 text-white font-bold text-xs flex items-center justify-center shadow-sm shrink-0">📚</div>
+          <div class="min-w-0">
+            <div id="courseHubCode" class="text-[11px] font-bold text-blue-700"></div>
+            <h3 id="courseHubTitle" class="text-sm font-bold text-slate-900 truncate mt-0.5"></h3>
+          </div>
+        </div>
+        <button type="button" class="modal-close p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-white transition-colors">✕</button>
+      </div>
+      <div id="courseHubBody" class="p-5 space-y-2.5"></div>
+    </div>
+  </div>
+
+  <!-- MODAL 1: PRUEBA DE ENTRADA -->
+  <div id="reportModal" class="modal-overlay hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm items-center justify-center p-3 sm:p-6">
+    <div class="bg-white rounded-3xl border border-slate-200/90 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.25)] w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="bg-gradient-to-r from-blue-50/90 via-slate-50/80 to-teal-50/60 border-b border-slate-200 px-6 py-4 flex items-start justify-between gap-4">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-blue-600 text-white font-bold flex items-center justify-center shadow-sm shrink-0">1</div>
+          <div>
+            <h2 id="modalTitle" class="text-lg font-bold text-slate-900">Prueba de Entrada</h2>
+            <p id="modalSubtitle" class="text-sm text-slate-600 mt-0.5"></p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+          <a id="entryModalDriveLink" href="#" target="_blank" rel="noopener" class="hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-bold transition-colors">📄 Ver Informe en Drive ↗</a>
+          <span id="entryTestStatusIndicator" class="px-3 py-1 rounded-full text-sm font-semibold">Pendiente</span>
+          <button type="button" class="modal-close p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-white text-base transition-colors">✕</button>
+        </div>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-5 flex-1 text-sm">
+        <div class="grid sm:grid-cols-2 md:grid-cols-4 gap-4 bg-[#F7F9FC] p-4 rounded-2xl border border-slate-200">
+          <div><label class="block font-semibold text-slate-700 mb-1.5">Matriculados *</label><input type="number" id="matriculados" min="0" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm tabular-nums" /></div>
+          <div><div class="flex items-center justify-between gap-2 mb-1.5"><label class="font-semibold text-slate-700">Evaluados *</label><span id="entrada_evaluados_hint" class="text-[11px] font-semibold text-blue-700 tabular-nums">0 de 0</span></div><input type="number" id="evaluados" min="0" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm tabular-nums" /></div>
+          <div><label class="block font-semibold text-slate-700 mb-1.5">Fecha</label><input type="date" id="fecha_informe" class="w-full px-3.5 py-2.5 rounded-xl bg-white border border-slate-300 text-sm tabular-nums" /></div>
+          <div class="flex items-end"><button type="button" id="addSkillBtn" class="w-full py-2.5 px-4 rounded-xl bg-blue-50 text-blue-700 border border-blue-300 hover:bg-blue-100 font-semibold">+ Conocimiento</button></div>
+        </div>
+        <div id="entryStudentNotice" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-xs font-semibold text-amber-900"></div>
+
+        <div class="overflow-x-auto border border-slate-200 rounded-xl">
+          <div class="min-w-[780px]">
+            <div class="grid grid-cols-12 gap-2 bg-slate-50 px-4 py-3 border-b border-slate-200 text-xs font-bold uppercase tracking-wider text-slate-600">
+              <div class="col-span-4">Conocimiento *</div>
+              <div class="col-span-2 text-center">Deficiente (0-10)</div>
+              <div class="col-span-2 text-center">Suficiente (11-15)</div>
+              <div class="col-span-2 text-center">Bueno (16-20)</div>
+              <div class="col-span-1 text-center">Total</div>
+              <div class="col-span-1"></div>
+            </div>
+            <div id="skills-container" class="divide-y divide-slate-100 p-3 space-y-2"></div>
+          </div>
+        </div>
+        <div id="validation-message" class="text-sm font-semibold text-rose-600 text-center min-h-[20px]"></div>
+
+        <div class="space-y-3 border-t border-slate-200 pt-5">
+          <h4 class="text-base font-bold text-slate-900">Medidas correctivas</h4>
+          <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50"><input type="checkbox" id="repaso_clase" class="w-4 h-4 rounded accent-blue-700" /> Repaso en clase</label>
+            <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50"><input type="checkbox" id="repaso_adicional" class="w-4 h-4 rounded accent-blue-700" /> Repaso adicional</label>
+            <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50"><input type="checkbox" id="ejercicios_casa" class="w-4 h-4 rounded accent-blue-700" /> Ejercicios para casa</label>
+            <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50"><input type="checkbox" id="entrega_material" class="w-4 h-4 rounded accent-blue-700" /> Entrega de material</label>
+            <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50"><input type="checkbox" id="recomendacion_biblio" class="w-4 h-4 rounded accent-blue-700" /> Bibliografía</label>
+            <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 cursor-pointer hover:bg-slate-50"><input type="checkbox" id="otros_check" class="w-4 h-4 rounded accent-blue-700" /> Otros</label>
+          </div>
+          <textarea id="otros_descripcion" rows="2" placeholder="Detalle adicional..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"></textarea>
+        </div>
+
+        <div class="space-y-2 border-t border-slate-200 pt-5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h4 class="text-base font-bold text-slate-900">Firma *</h4>
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+              <button type="button" onclick="triggerUploadSignature('entry')" class="px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:border-blue-400 text-slate-700 font-semibold">🖼️ Subir firma</button>
+              <button type="button" onclick="openReuseSignatureModal('entry')" class="px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 hover:bg-blue-100 text-blue-700 font-semibold">♻️ Reutilizar firma</button>
+              <button type="button" id="clear_signature_btn" class="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold">Limpiar</button>
+            </div>
+          </div>
+          <div id="signature_pad_wrapper" class="signature-pad-wrapper"><canvas id="signature_canvas"></canvas></div>
+          <div id="existing_signature_wrapper" class="hidden rounded-xl border border-slate-200 p-3 bg-slate-50">
+            <img id="existing_signature_img" class="hidden max-h-36 mx-auto rounded-lg bg-white border p-1" alt="Firma" />
+            <iframe id="existing_signature_iframe" class="hidden w-full h-40 rounded-lg border bg-white" src="" allow="autoplay"></iframe>
+          </div>
+        </div>
+      </div>
+
+      <div class="border-t border-slate-200 bg-slate-50 px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div id="final-response" class="text-sm font-medium"></div>
+        <button type="button" id="saveReportBtn" class="px-6 py-3 rounded-xl bg-[#1D4ED8] hover:bg-[#2563EB] text-white text-sm font-semibold shadow-sm transition-colors">Guardar Informe</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 2: PORTAFOLIO POR UNIDAD -->
+  <div id="portfolioModal" class="modal-overlay hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm items-center justify-center p-3 sm:p-6">
+    <div class="bg-white rounded-3xl border border-slate-200/90 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.25)] w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="bg-gradient-to-r from-blue-50/90 via-slate-50/80 to-teal-50/60 border-b border-slate-200 px-6 py-4 flex items-start justify-between gap-4">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-teal-600 text-white font-bold flex items-center justify-center shadow-sm shrink-0">U</div>
+          <div>
+            <h2 id="portfolioModalTitle" class="text-lg font-bold text-slate-900">Portafolio de Unidad</h2>
+            <p id="portfolioModalSubtitle" class="text-sm text-slate-600 mt-0.5"></p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+          <a id="portfolioModalDriveLink" href="#" target="_blank" rel="noopener" class="hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-bold transition-colors">📄 Ver Informe en Drive ↗</a>
+          <span id="portfolioStatusIndicator" class="px-3 py-1 rounded-full text-sm font-semibold">Pendiente</span>
+          <button type="button" class="modal-close p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-white text-base transition-colors">✕</button>
+        </div>
+      </div>
+
+      <div id="portfolio-form-container" class="p-6 overflow-y-auto space-y-5 flex-1 text-sm">
+        <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5 bg-[#F7F9FC] p-4 rounded-2xl border border-slate-200">
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200"><label class="block font-semibold text-slate-700 mb-1.5">Matriculados *</label><div class="flex items-center gap-2"><input type="number" id="p_matriculados" min="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 tabular-nums" /><span id="p_matriculados_span" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold tabular-nums">0%</span></div></div>
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200"><div class="flex items-center justify-between gap-2 mb-1.5"><label class="font-semibold text-slate-700">Retirados</label><span id="p_retirados_hint" class="text-[11px] font-semibold text-blue-700 tabular-nums">0 de 0</span></div><div class="flex items-center gap-2"><input type="number" id="p_retirados" min="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 tabular-nums" /><span id="p_retirados_span" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold tabular-nums">0%</span></div></div>
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200"><div class="flex items-center justify-between gap-2 mb-1.5"><label class="font-semibold text-slate-700">Abandono</label><span id="p_abandono_hint" class="text-[11px] font-semibold text-blue-700 tabular-nums">0 de 0</span></div><div class="flex items-center gap-2"><input type="number" id="p_abandono" min="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 tabular-nums" /><span id="p_abandono_span" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-bold tabular-nums">0%</span></div></div>
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200"><div class="flex items-center justify-between gap-2 mb-1.5"><label class="font-semibold text-slate-700">Asisten</label><span id="p_asisten_hint" class="text-[11px] font-semibold text-teal-700 tabular-nums">0 de 0</span></div><div class="flex items-center gap-2"><input type="number" id="p_asisten" readonly class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-100 font-bold tabular-nums" /><span id="p_asisten_span" class="px-2.5 py-1 rounded-lg font-bold tabular-nums">0%</span></div></div>
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200"><div class="flex items-center justify-between gap-2 mb-1.5"><label class="font-semibold text-slate-700">Aprobados *</label><span id="p_aprobados_hint" class="text-[11px] font-semibold text-blue-700 tabular-nums">0 de 0</span></div><div class="flex items-center gap-2"><input type="number" id="p_aprobados" min="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 tabular-nums" /><span id="p_aprobados_span" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-bold tabular-nums">0%</span></div></div>
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200"><div class="flex items-center justify-between gap-2 mb-1.5"><label class="font-semibold text-slate-700">Desaprobados</label><span id="p_desaprobados_hint" class="text-[11px] font-semibold text-slate-500 tabular-nums">0 de 0</span></div><div class="flex items-center gap-2"><input type="number" id="p_desaprobados" readonly class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-100 font-bold tabular-nums" /><span id="p_desaprobados_span" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold tabular-nums">0%</span></div></div>
+        </div>
+        <div id="portfolioStudentNotice" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-xs font-semibold text-amber-900"></div>
+        <div id="portfolioValidationMsg" class="text-sm font-semibold text-rose-600 text-center min-h-[20px]"></div>
+
+        <div class="grid lg:grid-cols-2 gap-5">
+          <div class="border border-slate-200 rounded-2xl overflow-hidden bg-white shadow-2xs">
+            <div class="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+              <span class="font-bold text-slate-900">I. Material Docente</span>
+              <span class="text-[11px] text-slate-500">Clic en celda para marcar</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead class="bg-slate-50/70 border-b border-slate-200 text-slate-500 font-semibold uppercase">
+                  <tr class="divide-x divide-slate-200">
+                    <th class="py-2 px-3">Material</th>
+                    <th class="py-2 px-2 text-center w-16">Digital</th>
+                    <th class="py-2 px-2 text-center w-16">Impreso</th>
+                    <th class="py-2 px-2 text-center w-20">Cant.</th>
+                  </tr>
+                </thead>
+                <tbody id="material-docente-list" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="border border-slate-200 rounded-2xl overflow-hidden bg-white shadow-2xs">
+            <div class="bg-slate-50 px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+              <span class="font-bold text-slate-900">II. Material Estudiante</span>
+              <span class="text-[11px] text-slate-500">Clic en celda para marcar</span>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead class="bg-slate-50/70 border-b border-slate-200 text-slate-500 font-semibold uppercase">
+                  <tr class="divide-x divide-slate-200">
+                    <th class="py-2 px-3">Material</th>
+                    <th class="py-2 px-2 text-center w-16">Digital</th>
+                    <th class="py-2 px-2 text-center w-16">Impreso</th>
+                    <th class="py-2 px-2 text-center w-20">Cant.</th>
+                  </tr>
+                </thead>
+                <tbody id="material-estudiante-list" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid md:grid-cols-3 gap-4 border-t border-slate-200 pt-5 items-start">
+          <div><label class="block font-semibold text-slate-700 mb-1.5">Fecha de Entrega</label><input type="date" id="fecha_entrega_portfolio" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 tabular-nums" /></div>
+          <div class="md:col-span-2 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h4 class="font-bold text-slate-900">Firma *</h4>
+              <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                <button type="button" onclick="triggerUploadSignature('portfolio')" class="px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:border-blue-400 text-slate-700 font-semibold">🖼️ Subir firma</button>
+                <button type="button" onclick="openReuseSignatureModal('portfolio')" class="px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 hover:bg-blue-100 text-blue-700 font-semibold">♻️ Reutilizar firma</button>
+                <button type="button" id="clear_signature_btn_portfolio" class="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold">Limpiar</button>
+              </div>
+            </div>
+            <div id="signature_pad_wrapper_portfolio" class="signature-pad-wrapper"><canvas id="signature_canvas_portfolio"></canvas></div>
+            <div id="existing_signature_wrapper_portfolio" class="hidden rounded-xl border border-slate-200 p-3 bg-slate-50">
+              <img id="existing_signature_img_portfolio" class="hidden max-h-36 mx-auto rounded-lg bg-white border p-1" alt="Firma" />
+              <iframe id="existing_signature_iframe_portfolio" class="hidden w-full h-40 rounded-lg border bg-white" src="" allow="autoplay"></iframe>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="border-t border-slate-200 bg-slate-50 px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div id="final-response-portfolio" class="text-sm font-medium"></div>
+        <button type="button" id="savePortfolioBtn" class="px-6 py-3 rounded-xl bg-[#1D4ED8] hover:bg-[#2563EB] text-white text-sm font-semibold shadow-sm transition-colors">Guardar Datos</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DRAWER 3: DOCUMENTACIÓN DRIVE (45 CARPETAS) -->
+  <div id="docDrawerBackdrop" onclick="closeDocPortfolioModal()" class="hidden opacity-0 transition-opacity duration-300 fixed inset-0 z-40 bg-slate-900/25 backdrop-blur-[2px]"></div>
+  <aside id="docPortfolioModal" style="width: 700px; max-width: 82vw;" class="hidden translate-x-full transition-transform duration-300 ease-out fixed top-0 right-0 z-50 h-full bg-white shadow-2xl border-l border-slate-200 flex flex-col">
+    <div id="docDrawerResizeHandle" title="Arrastra para ajustar el ancho" class="hidden sm:block absolute left-0 top-0 bottom-0 w-1.5 cursor-ew-resize hover:bg-blue-400/50 active:bg-blue-500 transition-colors z-10"></div>
+    <div class="bg-blue-50/50 border-b border-slate-200 px-5 py-3 flex items-center justify-between gap-3">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h2 id="docPortfolioModalTitle" class="text-base font-bold text-slate-900">Documentación en Drive</h2>
+          <span id="docPortfolioStatusIndicator" class="px-2.5 py-0.5 rounded-full text-xs font-semibold">Pendiente</span>
+          <a id="docPortfolioDriveLink" href="#" target="_blank" rel="noopener" class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-[11px] font-bold transition-colors">📁 Carpeta Drive ↗</a>
+        </div>
+        <p id="docPortfolioModalSubtitle" class="text-xs text-slate-500 mt-0.5 truncate"></p>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="docDrawerExpandBtn" type="button" onclick="toggleDocDrawerWidth()" title="Ampliar o reducir panel" class="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-600 hover:text-blue-700 hover:border-blue-300">⤢ Ampliar</button>
+        <button type="button" onclick="closeDocPortfolioModal()" class="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-white text-base">✕</button>
+      </div>
     </div>
 
-    <!-- MODAL DE CONTRASEÑA -->
-    <div id="passwordModal" class="modal-overlay">
-        <div class="modal-content">
-            <span class="modal-close" onclick="document.getElementById('passwordModal').style.display='none'">×</span>
-            <h2>Verificación de Docente</h2>
-            <p id="passwordModalText" style="color: var(--text-secondary); margin-bottom: 16px;">Por favor, ingrese su
-                contraseña para continuar.</p>
-            <input type="password" id="passwordInput" placeholder="Contraseña...">
-            <div id="passwordValidationMessage"></div>
-            <div id="passwordLoader" style="display: none;">
-                <div class="spinner" style="margin: 15px auto 0;"></div>
-            </div>
-            <div style="display: flex; gap: 10px; margin-top: 24px;">
-                <button class="btn" style="width: 100%;"
-                    onclick="document.getElementById('passwordModal').style.display='none'">Cancelar</button>
-                <button id="validatePasswordBtn" class="btn primary" style="width: 100%;">Validar</button>
-            </div>
+    <div class="px-5 py-2 border-b border-slate-200 space-y-1.5 bg-slate-50/40">
+      <div id="bgUploadBanner" class="hidden px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-[11px] text-blue-900 space-y-1"></div>
+      <div id="driveActionNotice" class="hidden px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-[11px] font-medium text-blue-800"></div>
+      <input type="file" id="docFilePickerInput" multiple class="hidden" />
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="bg-slate-100 p-0.5 rounded-lg grid grid-cols-3 gap-0.5 text-[11px] font-semibold shrink-0">
+          <button type="button" onclick="setDocFilterTab('all')" data-doctab="all" class="doctab px-2.5 py-1 rounded-md bg-white text-slate-900 shadow-2xs">Todas (45)</button>
+          <button type="button" onclick="setDocFilterTab('mandatory')" data-doctab="mandatory" class="doctab px-2.5 py-1 rounded-md text-slate-600">Oblig. (30)</button>
+          <button type="button" onclick="setDocFilterTab('missing')" data-doctab="missing" class="doctab px-2.5 py-1 rounded-md text-slate-600">Pendientes</button>
         </div>
+        <input id="docFolderSearch" oninput="renderDocPortfolioFolders()" type="text" placeholder="Buscar carpeta o archivo..." class="flex-1 min-w-[130px] px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-xs" />
+        <button type="button" id="refresh-doc-status" title="Sincronizar archivos reales desde Drive" class="px-2.5 py-1 rounded-lg bg-teal-600 hover:bg-teal-700 text-white text-xs font-semibold shrink-0 shadow-2xs">⟳ Sincronizar</button>
+      </div>
     </div>
 
-    <!-- CONTENEDOR PRINCIPAL DE LA APLICACIÓN -->
-    <div id="app-container">
-        <div class="container">
-            <h1>Gestor de Informes Académicos</h1>
-            <div id="semester-display"></div>
+    <div id="doc-portfolio-form-container" class="flex-1 overflow-y-auto px-5 py-3 space-y-2.5 text-sm"></div>
 
-            <div class="form-section">
-                <label for="reportTypeSelector">1. Seleccione el tipo de informe</label>
-                <select id="reportTypeSelector">
-                    <option value="" disabled selected>-- Elija una opción --</option>
-                    <option value="entryTest">Informe de Prueba de Entrada</option>
-                    <option value="portfolio_I">Portafolio por Unidad I</option>
-                    <option value="portfolio_II">Portafolio por Unidad II</option>
-                    <option value="portfolio_III">Portafolio por Unidad III</option>
-                    <option value="finalReport">Informe Final de Curso</option> <!-- <-- AÑADIDO -->
-                    <option value="docPortfolio">Documentación de Portafolio de Curso</option>
-                </select>
-            </div>
-
-            <div id="search-section" class="form-section">
-                <label for="teacherInput">2. Busque su nombre</label>
-                <div class="search-container">
-                    <div class="search-form">
-                        <div class="search-input-wrapper">
-                            <input type="text" id="teacherInput" placeholder="Escribe el nombre del docente..."
-                                autocomplete="off" required>
-                            <div id="suggestions" class="suggestions-container"></div>
-                        </div>
-                        <button type="button" id="searchButton" class="btn primary">Buscar</button>
-                    </div>
-                </div>
-            </div>
-
-            <div id="search-loader"></div>
-            <div id="results-container">
-                <div id="teacher-details"></div>
-                <div id="courses-results"></div>
-            </div>
+    <div class="border-t border-slate-200 bg-slate-50 px-5 py-2.5 space-y-2">
+      <div id="docSignatureBody" class="space-y-1.5 pb-0.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span class="font-semibold text-slate-700">Firma digital *</span>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" onclick="triggerUploadSignature('doc')" class="px-2 py-0.5 rounded-lg bg-white border border-slate-300 hover:border-blue-400 text-slate-700 font-semibold">🖼️ Subir</button>
+            <button type="button" onclick="openReuseSignatureModal('doc')" class="px-2 py-0.5 rounded-lg bg-blue-50 border border-blue-200 hover:bg-blue-100 text-blue-700 font-semibold">♻️ Reutilizar</button>
+            <button type="button" id="clear_signature_btn_doc" class="px-2 py-0.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold">Limpiar</button>
+          </div>
         </div>
-    </div>
-
-    <!-- MODAL PARA PRUEBA DE ENTRADA -->
-    <div id="reportModal" class="modal-overlay">
-        <div class="modal-content">
-            <span class="modal-close">×</span>
-            <div class="modal-header">
-                <h2 id="modalTitle"></h2>
-                <div id="entryTestStatusIndicator" class="status-indicator"></div>
-            </div>
-            <div class="modal-body">
-                <div class="top-form-group" style="display: flex; gap: 24px; align-items: center; margin-bottom: 24px;">
-                    <div>
-                        <label>Matriculados <span class="mandatory-star">*</span></label><input type="number"
-                            id="matriculados" min="0" style="width: 120px;">
-                    </div>
-                    <div>
-                        <label>Evaluados <span class="mandatory-star">*</span></label><input type="number"
-                            id="evaluados" min="0" style="width: 120px;">
-                    </div>
-                </div>
-                <p class="mandatory-legend"><span class="mandatory-star">*</span> Los campos marcados son obligatorios
-                    para completar el informe.</p>
-                <div class="skills-header">
-                    <div>Conocimiento <span class="mandatory-star">*</span></div>
-                    <div>Deficiente<br>(0-10)</div>
-                    <div>%</div>
-                    <div>Suficiente<br>(11-15)</div>
-                    <div>%</div>
-                    <div>Bueno<br>(16-20)</div>
-                    <div>%</div>
-                    <div>Total %</div>
-                    <div></div>
-                </div>
-                <div id="skills-container"></div>
-                <div class="add-skill-container" style="text-align: right; margin-top: 16px;">
-                    <button id="addSkillBtn" class="btn primary">Agregar Conocimiento</button>
-                </div>
-                <div id="validation-message"></div>
-                <hr>
-                <div class="corrective-measures">
-                    <h4>Medidas correctivas tomadas</h4>
-                    <div class="checkbox-grid">
-                        <div class="checkbox-group"><input type="checkbox" id="repaso_clase"><label
-                                for="repaso_clase">1. Repaso en horas de clase</label></div>
-                        <div class="checkbox-group"><input type="checkbox" id="entrega_material"><label
-                                for="entrega_material">4. Entrega de material de repaso</label></div>
-                        <div class="checkbox-group"><input type="checkbox" id="repaso_adicional"><label
-                                for="repaso_adicional">2. Repaso con horas adicionales</label></div>
-                        <div class="checkbox-group"><input type="checkbox" id="recomendacion_biblio"><label
-                                for="recomendacion_biblio">5. Recomendación de bibliografía</label></div>
-                        <div class="checkbox-group"><input type="checkbox" id="ejercicios_casa"><label
-                                for="ejercicios_casa">3. Ejercicios para resolver en casa</label></div>
-                        <div class="checkbox-group"><input type="checkbox" id="otros_check"><label for="otros_check">6.
-                                Otros (Detalle en descripción)</label></div>
-                    </div>
-                    <div class="description-group" style="margin-top: 20px;">
-                        <label for="otros_descripcion">Describa otras medidas y/o recomendaciones:</label>
-                        <textarea id="otros_descripcion"></textarea>
-                    </div>
-                    <div class="date-group" style="margin-top: 20px;">
-                        <label for="fecha_informe">Fecha del Informe:</label>
-                        <input type="date" id="fecha_informe" style="width: auto;">
-                    </div>
-                </div>
-                <hr>
-                <div class="signature-section">
-                    <h4>Firma del Docente <span class="mandatory-star">*</span></h4>
-                    <div id="signature_pad_wrapper" class="signature-pad-wrapper">
-                        <canvas id="signature_canvas"></canvas>
-                    </div>
-                    <div id="existing_signature_wrapper" class="existing-signature-wrapper" style="display: none;">
-                        <p><strong>Firma guardada:</strong></p>
-                        <iframe id="existing_signature_iframe" src="" allow="autoplay"></iframe>
-                    </div>
-                    <div class="signature-controls" style="margin-top: 10px; display: flex; justify-content: flex-end;">
-                        <button id="clear_signature_btn" class="btn">Limpiar Firma</button>
-                    </div>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <div id="final-response"></div>
-                <button id="saveReportBtn" class="btn primary btn-save">Guardar Informe</button>
-            </div>
+        <div id="signature_pad_wrapper_doc" class="signature-pad-wrapper" style="height: 92px;"><canvas id="signature_canvas_doc"></canvas></div>
+        <div id="existing_signature_wrapper_doc" class="hidden rounded-xl border border-slate-200 p-2 bg-white flex items-center justify-between gap-3">
+          <span class="text-xs font-semibold text-emerald-700">✓ Firma guardada</span>
+          <img id="existing_signature_img_doc" class="hidden max-h-14 rounded" alt="Firma" />
+          <iframe id="existing_signature_iframe_doc" class="hidden h-14 w-44 border rounded" src="" allow="autoplay"></iframe>
         </div>
-    </div>
-
-    <!-- MODAL PARA PORTAFOLIO -->
-    <div id="portfolioModal" class="modal-overlay">
-        <div class="modal-content">
-            <span class="modal-close">×</span>
-            <div class="modal-header">
-                <h2 id="portfolioModalTitle"></h2>
-                <div id="portfolioStatusIndicator" class="status-indicator"></div>
-            </div>
-            <div class="modal-body">
-                <div id="portfolio-form-container">
-                    <p class="mandatory-legend" style="text-align: right;"><span class="mandatory-star">*</span> Los
-                        campos marcados son obligatorios para completar el informe.</p>
-                    <div class="portfolio-grid">
-                        <div class="grid-header">Estudiantes</div>
-                        <div class="grid-header">Cantidad</div>
-                        <div class="grid-header">Porcentaje</div>
-                        <div class="grid-row" style="grid-column: 1 / -1; display: contents;">
-                            <label for="p_matriculados">Matriculados <span class="mandatory-star">*</span></label>
-                            <input type="number" id="p_matriculados" min="0">
-                            <div class="percentage pct-bg-green"><span id="p_matriculados_span"></span></div>
-                        </div>
-                        <div class="grid-row sub-group" style="grid-column: 1 / -1; display: contents;">
-                            <label>Retirados</label>
-                            <input type="number" id="p_retirados" min="0">
-                            <div class="percentage" style="background: transparent;"><span id="p_retirados_span"></span>
-                            </div>
-                        </div>
-                        <div class="grid-row sub-group" style="grid-column: 1 / -1; display: contents;">
-                            <label>Abandono</label>
-                            <input type="number" id="p_abandono" min="0">
-                            <div class="percentage" style="background: transparent;"><span id="p_abandono_span"></span>
-                            </div>
-                        </div>
-                        <div class="grid-row" style="grid-column: 1 / -1; display: contents;">
-                            <label>Asisten</label>
-                            <input type="number" id="p_asisten" readonly>
-                            <div class="percentage"><span id="p_asisten_span"></span></div>
-                        </div>
-                        <div class="grid-row sub-group" style="grid-column: 1 / -1; display: contents;">
-                            <label>Aprobados <span class="mandatory-star">*</span></label>
-                            <input type="number" id="p_aprobados" min="0">
-                            <div class="percentage" style="background: transparent;"><span id="p_aprobados_span"></span>
-                            </div>
-                        </div>
-                        <div class="grid-row sub-group" style="grid-column: 1 / -1; display: contents;">
-                            <label>Desaprobados</label>
-                            <input type="number" id="p_desaprobados" readonly>
-                            <div class="percentage" style="background: transparent;"><span
-                                    id="p_desaprobados_span"></span></div>
-                        </div>
-                    </div>
-                    <div id="portfolioValidationMsg"></div>
-                    <hr>
-                    <h4>I. Material que el docente prepara y entrega</h4>
-                    <div id="material-docente-container" class="material-grid">
-                        <div class="grid-header">Material Docente</div>
-                        <div class="grid-header">Dig</div>
-                        <div class="grid-header">Imp</div>
-                        <div class="grid-header">Cant</div>
-
-                        <label>Sílabo formato UPT <span class="mandatory-star">*</span></label>
-                        <input type="checkbox" id="dig_silabo_upt"><input type="checkbox" id="imp_silabo_upt">
-                        <input type="number" id="cant_silabo_upt" min="0">
-
-                        <label>Sílabo formato ICACIT <span class="mandatory-star">*</span></label>
-                        <input type="checkbox" id="dig_silabo_icacit"><input type="checkbox" id="imp_silabo_icacit">
-                        <input type="number" id="cant_silabo_icacit" min="0">
-
-                        <label>Curriculum Vitae formato ICACIT <span class="mandatory-star">*</span></label>
-                        <input type="checkbox" id="dig_cv_icacit"><input type="checkbox" id="imp_cv_icacit">
-                        <input type="number" id="cant_cv_icacit" min="0">
-
-                        <label>Material del Curso (Texto, Diapositivas) <span class="mandatory-star">*</span></label>
-                        <input type="checkbox" id="dig_material_curso"><input type="checkbox" id="imp_material_curso">
-                        <input type="number" id="cant_material_curso" min="0">
-
-                        <label>Guías de laboratorio y talleres <span class="mandatory-star">*</span></label>
-                        <input type="checkbox" id="dig_guias_lab"><input type="checkbox" id="imp_guias_lab">
-                        <input type="number" id="cant_guias_lab" min="0">
-
-                        <label>Enunciado y resolución de exámenes <span class="mandatory-star">*</span></label>
-                        <input type="checkbox" id="dig_examenes"><input type="checkbox" id="imp_examenes">
-                        <input type="number" id="cant_examenes" min="0">
-
-                        <label>Enunciado de las practicas o casos practicos</label>
-                        <input type="checkbox" id="dig_practicas"><input type="checkbox" id="imp_practicas">
-                        <input type="number" id="cant_practicas" min="0">
-
-                        <label>Registro de Asistencia <span class="mandatory-star">*</span></label>
-                        <input type="checkbox" id="dig_asistencia"><input type="checkbox" id="imp_asistencia">
-                        <input type="number" id="cant_asistencia" min="0">
-
-                        <label>Registro de Notas <span class="mandatory-star">*</span></label>
-                        <input type="checkbox" id="dig_notas"><input type="checkbox" id="imp_notas">
-                        <input type="number" id="cant_notas" min="0">
-
-                        <label>Fichas de evaluaciones (Rúbricas)</label>
-                        <input type="checkbox" id="dig_evaluaciones"><input type="checkbox" id="imp_evaluaciones">
-                        <input type="number" id="cant_evaluaciones" min="0">
-                    </div>
-                    <hr>
-                    <h4>II. Material generado por el estudiante</h4>
-                    <div id="material-estudiante-container" class="material-grid">
-                        <div class="grid-header">Material Estudiante</div>
-                        <div class="grid-header">Dig</div>
-                        <div class="grid-header">Imp</div>
-                        <div class="grid-header">Cant</div>
-
-                        <label>Copias de cuadernos o apuntes</label>
-                        <input type="checkbox" id="dig_est_cuadernos"><input type="checkbox" id="imp_est_cuadernos">
-                        <input type="number" id="cant_est_cuadernos" min="0">
-
-                        <label>Original de exámenes de unidad <span class="mandatory-star">*</span></label>
-                        <input type="checkbox" id="dig_est_examenes"><input type="checkbox" id="imp_est_examenes">
-                        <input type="number" id="cant_est_examenes" min="0">
-
-                        <label>Original de evaluaciones practicas</label>
-                        <input type="checkbox" id="dig_est_eval_practicas"><input type="checkbox"
-                            id="imp_est_eval_practicas">
-                        <input type="number" id="cant_est_eval_practicas" min="0">
-
-                        <label>Original de informes de laboratorios</label>
-                        <input type="checkbox" id="dig_est_inf_lab"><input type="checkbox" id="imp_est_inf_lab">
-                        <input type="number" id="cant_est_inf_lab" min="0">
-
-                        <label>Trabajos encargado (investigación, etc.)</label>
-                        <input type="checkbox" id="dig_est_trabajos"><input type="checkbox" id="imp_est_trabajos">
-                        <input type="number" id="cant_est_trabajos" min="0">
-
-                        <label>Trabajos y/o proyectos finales <span class="mandatory-star">*</span></label>
-                        <input type="checkbox" id="dig_est_proyectos"><input type="checkbox" id="imp_est_proyectos">
-                        <input type="number" id="cant_est_proyectos" min="0">
-                    </div>
-                    <hr>
-                    <div class="date-group" style="margin-top: 20px;">
-                        <label for="fecha_entrega_portfolio">Fecha de Entrega:</label>
-                        <input type="date" id="fecha_entrega_portfolio" style="width: auto;">
-                    </div>
-                    <div class="signature-section" style="margin-top: 24px;">
-                        <h4>Firma del Docente <span class="mandatory-star">*</span></h4>
-                        <div id="signature_pad_wrapper_portfolio" class="signature-pad-wrapper">
-                            <canvas id="signature_canvas_portfolio"></canvas>
-                        </div>
-                        <div id="existing_signature_wrapper_portfolio" class="existing-signature-wrapper"
-                            style="display: none;">
-                            <p><strong>Firma guardada:</strong></p>
-                            <iframe id="existing_signature_iframe_portfolio" src="" allow="autoplay"></iframe>
-                        </div>
-                        <div class="signature-controls"
-                            style="margin-top: 10px; display: flex; justify-content: flex-end;">
-                            <button id="clear_signature_btn_portfolio" class="btn">Limpiar Firma</button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <div id="final-response-portfolio"></div>
-                <button id="savePortfolioBtn" class="btn primary btn-save">Guardar Datos</button>
-            </div>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2 min-w-0">
+          <button id="toggleDocSigBtn" type="button" onclick="toggleDocSignaturePanel()" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white border border-slate-300 hover:border-blue-400 text-xs font-semibold text-slate-700 transition-colors shrink-0">
+            ✍️ Firma <span id="docSigCompactPill" class="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 text-[10px]">Ocultar ▴</span>
+          </button>
+          <div id="final-response-doc-portfolio" class="text-xs font-medium truncate"></div>
         </div>
+        <button type="button" id="saveDocPortfolioBtn" class="px-4 py-1.5 rounded-xl bg-[#1D4ED8] hover:bg-[#2563EB] text-white text-xs font-semibold shadow-sm transition-colors shrink-0">Verificar y Finalizar Portafolio</button>
+      </div>
     </div>
+  </aside>
 
-    <!-- MODAL PARA DOCUMENTACIÓN DE PORTAFOLIO -->
-    <div id="docPortfolioModal" class="modal-overlay">
-        <div class="modal-content">
-            <span class="modal-close">×</span>
-            <div class="modal-header">
-                <h2 id="docPortfolioModalTitle"></h2>
-                <div id="docPortfolioStatusIndicator" class="status-indicator"></div>
-            </div>
-            <div class="modal-body">
-                <div id="doc-portfolio-form-container">
-                    <!-- Las filas se generarán dinámicamente con JavaScript -->
-                </div>
-                <hr>
-                <div class="signature-section">
-                    <h4>Firma del Docente <span class="mandatory-star">*</span></h4>
-                    <div id="signature_pad_wrapper_doc" class="signature-pad-wrapper">
-                        <canvas id="signature_canvas_doc"></canvas>
-                    </div>
-                    <div id="existing_signature_wrapper_doc" class="existing-signature-wrapper" style="display: none;">
-                        <p><strong>Firma guardada:</strong></p>
-                        <iframe id="existing_signature_iframe_doc" src="" allow="autoplay"></iframe>
-                    </div>
-                    <div class="signature-controls" style="margin-top: 10px; display: flex; justify-content: flex-end;">
-                        <button id="clear_signature_btn_doc" class="btn">Limpiar Firma</button>
-                    </div>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <div id="final-response-doc-portfolio"></div>
-                <button id="saveDocPortfolioBtn" class="btn primary btn-save">Guardar Firma y Finalizar</button>
-            </div>
+  <!-- MODAL 4: INFORME FINAL -->
+  <div id="finalReportModal" class="modal-overlay hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm items-center justify-center p-3 sm:p-6">
+    <div class="bg-white rounded-3xl border border-slate-200/90 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.25)] w-full max-w-6xl max-h-[92vh] flex flex-col overflow-hidden">
+      <div class="bg-gradient-to-r from-blue-50/90 via-slate-50/80 to-emerald-50/60 border-b border-slate-200 px-6 py-4 flex items-start justify-between gap-4">
+        <div class="flex items-start gap-3">
+          <div class="w-10 h-10 rounded-2xl bg-emerald-600 text-white font-bold flex items-center justify-center shadow-sm shrink-0">✓</div>
+          <div>
+            <h2 id="finalReportModalTitle" class="text-lg font-bold text-slate-900">Informe Final</h2>
+            <p id="finalReportModalSubtitle" class="text-sm text-slate-600 mt-0.5"></p>
+          </div>
         </div>
-    </div>
-
-    <!-- ================================================================== -->
-    <!-- --- AÑADIDO: MODAL PARA INFORME FINAL DE CURSO --- -->
-    <!-- ================================================================== -->
-    <div id="finalReportModal" class="modal-overlay">
-        <div class="modal-content" style="max-width: 1100px;">
-            <span class="modal-close">×</span>
-            <div class="modal-header">
-                <h2 id="finalReportModalTitle">Informe Final del Curso</h2>
-                <div id="finalReportStatusIndicator" class="status-indicator"></div>
-            </div>
-            <div class="modal-body">
-
-                <!-- SECCIÓN 1: RESUMEN DEL CURSO -->
-                <h4>Resumen del Curso</h4>
-                <div class="portfolio-grid">
-                    <div class="grid-header">Estudiantes</div>
-                    <div class="grid-header">Cantidad</div>
-                    <div class="grid-header">Porcentaje</div>
-
-                    <label for="if_matriculados">Matriculados</label>
-                    <input type="number" id="if_matriculados" min="0">
-                    <div class="percentage pct-bg-green"><span id="if_matriculados_span">100%</span></div>
-
-                    <div class="grid-row sub-group" style="grid-column: 1 / -1; display: contents;">
-                        <label for="if_retirados">Retirados</label>
-                        <input type="number" id="if_retirados" min="0">
-                        <div class="percentage" style="background: transparent;"><span id="if_retirados_span">0%</span>
-                        </div>
-                    </div>
-                    <div class="grid-row sub-group" style="grid-column: 1 / -1; display: contents;">
-                        <label for="if_abandono">Abandono</label>
-                        <input type="number" id="if_abandono" min="0">
-                        <div class="percentage" style="background: transparent;"><span id="if_abandono_span">0%</span>
-                        </div>
-                    </div>
-
-                    <label for="if_asisten">Asisten</label>
-                    <input type="number" id="if_asisten" readonly>
-                    <div class="percentage"><span id="if_asisten_span">0%</span></div>
-
-                    <div class="grid-row sub-group" style="grid-column: 1 / -1; display: contents;">
-                        <label for="if_aprobados">Aprobados</label>
-                        <input type="number" id="if_aprobados" min="0">
-                        <div class="percentage" style="background: transparent;"><span id="if_aprobados_span">0%</span>
-                        </div>
-                    </div>
-                    <div class="grid-row sub-group" style="grid-column: 1 / -1; display: contents;">
-                        <label for="if_desaprobados">Desaprobados</label>
-                        <input type="number" id="if_desaprobados" readonly>
-                        <div class="percentage" style="background: transparent;"><span
-                                id="if_desaprobados_span">0%</span></div>
-                    </div>
-                </div>
-                <div id="finalReportValidationMsg" class="validation-message-small"
-                    style="text-align:center; color: var(--danger-color); height: 20px; margin-top:10px;"></div>
-
-                <div class="form-grid"
-                    style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin-top: 24px;">
-                    <div><label for="if_porc_silabo">% Cumplimiento Sílabo</label><input type="text" id="if_porc_silabo"
-                            placeholder="Ej: 95%"></div>
-                    <div><label for="if_practicas_realizadas">Prácticas Realizadas</label><input type="number"
-                            id="if_practicas_realizadas" min="0"></div>
-                    <div><label for="if_lab_realizadas">Laboratorios Realizados</label><input type="number"
-                            id="if_lab_realizadas" min="0"></div>
-                    <div><label for="if_proyectos_realizados">Proyectos Realizados</label><input type="number"
-                            id="if_proyectos_realizados" min="0"></div>
-                    <div><label for="if_nota_alta">Nota más Alta</label><input type="number" id="if_nota_alta" min="0"
-                            max="20" step="0.5"></div>
-                    <div><label for="if_nota_promedio">Nota Promedio</label><input type="number" id="if_nota_promedio"
-                            min="0" max="20" step="0.01"></div>
-                    <div><label for="if_nota_baja">Nota más Baja</label><input type="number" id="if_nota_baja" min="0"
-                            max="20" step="0.5"></div>
-                </div>
-
-                <hr>
-
-                <!-- SECCIÓN 2: LOGROS DE CAPACIDADES -->
-                <h4>Logros de capacidades del curso</h4>
-                <p class="form-section-description" style="color: var(--text-secondary); font-size: 0.9em;">Según su
-                    apreciación, ingrese el nombre de cada Resultado de Aprendizaje y marque el nivel alcanzado por los
-                    estudiantes.</p>
-                <table id="logros-table" class="styled-table" style="width:100%; margin-top:16px;">
-                    <thead>
-                        <tr>
-                            <th>Resultado de Aprendizaje (RA)</th>
-                            <th>N (Nada)</th>
-                            <th>P (Poco)</th>
-                            <th>A (Aceptable)</th>
-                            <th>B (Bien)</th>
-                            <th>M (Muy Bien)</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <tr>
-                            <td><input type="text" id="if_ra1_nombre" placeholder="Nombre del RA 1..."></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra1_nivel" value="N"></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra1_nivel" value="P"></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra1_nivel" value="A"></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra1_nivel" value="B"></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra1_nivel" value="M"></td>
-                        </tr>
-                        <tr>
-                            <td><input type="text" id="if_ra2_nombre" placeholder="Nombre del RA 2..."></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra2_nivel" value="N"></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra2_nivel" value="P"></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra2_nivel" value="A"></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra2_nivel" value="B"></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra2_nivel" value="M"></td>
-                        </tr>
-                        <tr>
-                            <td><input type="text" id="if_ra3_nombre" placeholder="Nombre del RA 3..."></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra3_nivel" value="N"></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra3_nivel" value="P"></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra3_nivel" value="A"></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra3_nivel" value="B"></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra3_nivel" value="M"></td>
-                        </tr>
-                        <tr>
-                            <td><input type="text" id="if_ra4_nombre" placeholder="Nombre del RA 4..."></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra4_nivel" value="N"></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra4_nivel" value="P"></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra4_nivel" value="A"></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra4_nivel" value="B"></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra4_nivel" value="M"></td>
-                        </tr>
-                        <tr>
-                            <td><input type="text" id="if_ra5_nombre" placeholder="Nombre del RA 5..."></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra5_nivel" value="N"></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra5_nivel" value="P"></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra5_nivel" value="A"></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra5_nivel" value="B"></td>
-                            <td class="radio-cell"><input type="radio" name="if_ra5_nivel" value="M"></td>
-                        </tr>
-                    </tbody>
-                </table>
-
-                <hr>
-
-                <!-- SECCIÓN 3: OBSERVACIONES -->
-                <h4>Observaciones</h4>
-                <div class="form-grid-textareas" style="display: flex; flex-direction: column; gap: 16px;">
-                    <div><label for="if_obs_motivo_no_logro">Motivo por el cual los estudiantes no alcanzaron el logro
-                            de capacidades:</label><textarea id="if_obs_motivo_no_logro" rows="3"></textarea></div>
-                    <div><label for="if_obs_estudiantes">De los estudiantes (Nivel académico, conocimientos previos,
-                            interés, etc.):</label><textarea id="if_obs_estudiantes" rows="3"></textarea></div>
-                    <div><label for="if_obs_asistencia">Asistencia y puntualidad de los estudiantes:</label><textarea
-                            id="if_obs_asistencia" rows="3"></textarea></div>
-                    <div><label for="if_obs_silabo">Del sílabo (Temas no completados, temas adecuados,
-                            etc.):</label><textarea id="if_obs_silabo" rows="3"></textarea></div>
-                    <div><label for="if_obs_administrativas">Administrativas (Disponibilidad de recursos en aulas y
-                            laboratorios):</label><textarea id="if_obs_administrativas" rows="3"></textarea></div>
-                    <div><label for="if_obs_competencias">Sílabo por competencias (Actividades de evaluación
-                            realizadas):</label><textarea id="if_obs_competencias" rows="3"></textarea></div>
-                    <div><label for="if_obs_mejora_continua">Mejora continua (Actividades realizadas y
-                            propuestas):</label><textarea id="if_obs_mejora_continua" rows="3"></textarea></div>
-                    <div><label for="if_obs_actualizacion_docente">Actualización docente (Cursos de actualización en los
-                            últimos dos años):</label><textarea id="if_obs_actualizacion_docente" rows="3"></textarea>
-                    </div>
-                    <div><label for="if_obs_recomendaciones">Comentarios y Recomendaciones para mejorar el Plan de
-                            Estudios:</label><textarea id="if_obs_recomendaciones" rows="3"></textarea></div>
-                </div>
-
-                <h5 style="margin-top:24px; margin-bottom:10px;">Uso del Aula Virtual</h5>
-                <div class="form-grid" style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px;">
-                    <div><label for="if_av_material_curso">Material del curso</label><input type="text"
-                            id="if_av_material_curso"></div>
-                    <div><label for="if_av_cuestionarios">Cuestionarios</label><input type="text"
-                            id="if_av_cuestionarios"></div>
-                    <div><label for="if_av_tareas">Tareas Encargadas</label><input type="text" id="if_av_tareas"></div>
-                    <div><label for="if_av_foros">Foros</label><input type="text" id="if_av_foros"></div>
-                    <div><label for="if_av_examenes">Exámenes virtuales</label><input type="text" id="if_av_examenes">
-                    </div>
-                    <div><label for="if_av_slideshow">Slideshow</label><input type="text" id="if_av_slideshow"></div>
-                </div>
-
-                <hr>
-
-                <!-- SECCIÓN 4: FIRMA Y FECHA -->
-                <div>
-                    <label for="if_fecha_informe">Fecha del Informe:</label>
-                    <input type="date" id="if_fecha_informe" style="width: auto;">
-                </div>
-                <div class="signature-section" style="margin-top: 24px;">
-                    <h4>Firma del Docente <span class="mandatory-star">*</span></h4>
-                    <div id="signature_pad_wrapper_final" class="signature-pad-wrapper">
-                        <canvas id="signature_canvas_final"></canvas>
-                    </div>
-                    <div id="existing_signature_wrapper_final" class="existing-signature-wrapper"
-                        style="display: none;">
-                        <p><strong>Firma guardada:</strong></p>
-                        <iframe id="existing_signature_iframe_final" src="" allow="autoplay"></iframe>
-                    </div>
-                    <div class="signature-controls" style="margin-top: 10px; display: flex; justify-content: flex-end;">
-                        <button id="clear_signature_btn_final" class="btn">Limpiar Firma</button>
-                    </div>
-                </div>
-
-            </div>
-            <div class="modal-footer">
-                <div id="final-response-final-report"></div>
-                <button id="saveFinalReportBtn" class="btn primary btn-save">Guardar Informe Final</button>
-            </div>
+        <div class="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+          <a id="finalReportModalDriveLink" href="#" target="_blank" rel="noopener" class="hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-bold transition-colors">📄 Ver Informe en Drive ↗</a>
+          <span id="finalReportStatusIndicator" class="px-3 py-1 rounded-full text-sm font-semibold">Pendiente</span>
+          <button type="button" class="modal-close p-2 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-white text-base transition-colors">✕</button>
         </div>
+      </div>
+
+      <div class="p-6 overflow-y-auto space-y-5 flex-1 text-sm">
+        <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3.5 bg-[#F7F9FC] p-4 rounded-2xl border border-slate-200">
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200"><label class="block font-semibold text-slate-700 mb-1.5">Matriculados *</label><div class="flex items-center gap-2"><input type="number" id="if_matriculados" min="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 tabular-nums" /><span id="if_matriculados_span" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 font-bold tabular-nums">100%</span></div></div>
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200"><div class="flex items-center justify-between gap-2 mb-1.5"><label class="font-semibold text-slate-700">Retirados</label><span id="if_retirados_hint" class="text-[11px] font-semibold text-blue-700 tabular-nums">0 de 0</span></div><div class="flex items-center gap-2"><input type="number" id="if_retirados" min="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 tabular-nums" /><span id="if_retirados_span" class="px-2.5 py-1 rounded-lg bg-slate-100 font-bold tabular-nums">0%</span></div></div>
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200"><div class="flex items-center justify-between gap-2 mb-1.5"><label class="font-semibold text-slate-700">Abandono</label><span id="if_abandono_hint" class="text-[11px] font-semibold text-blue-700 tabular-nums">0 de 0</span></div><div class="flex items-center gap-2"><input type="number" id="if_abandono" min="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 tabular-nums" /><span id="if_abandono_span" class="px-2.5 py-1 rounded-lg bg-slate-100 font-bold tabular-nums">0%</span></div></div>
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200"><div class="flex items-center justify-between gap-2 mb-1.5"><label class="font-semibold text-slate-700">Asisten</label><span id="if_asisten_hint" class="text-[11px] font-semibold text-teal-700 tabular-nums">0 de 0</span></div><div class="flex items-center gap-2"><input type="number" id="if_asisten" readonly class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-100 font-bold tabular-nums" /><span id="if_asisten_span" class="px-2.5 py-1 rounded-lg font-bold tabular-nums">0%</span></div></div>
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200"><div class="flex items-center justify-between gap-2 mb-1.5"><label class="font-semibold text-slate-700">Aprobados</label><span id="if_aprobados_hint" class="text-[11px] font-semibold text-blue-700 tabular-nums">0 de 0</span></div><div class="flex items-center gap-2"><input type="number" id="if_aprobados" min="0" class="w-full px-3 py-2 rounded-lg border border-slate-300 tabular-nums" /><span id="if_aprobados_span" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-bold tabular-nums">0%</span></div></div>
+          <div class="bg-white p-3.5 rounded-xl border border-slate-200"><div class="flex items-center justify-between gap-2 mb-1.5"><label class="font-semibold text-slate-700">Desaprobados</label><span id="if_desaprobados_hint" class="text-[11px] font-semibold text-slate-500 tabular-nums">0 de 0</span></div><div class="flex items-center gap-2"><input type="number" id="if_desaprobados" readonly class="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-100 font-bold tabular-nums" /><span id="if_desaprobados_span" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 font-bold tabular-nums">0%</span></div></div>
+        </div>
+        <div id="finalStudentNotice" class="hidden rounded-xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-xs font-semibold text-amber-900"></div>
+        <div id="finalReportValidationMsg" class="text-sm font-semibold text-rose-600 text-center min-h-[20px]"></div>
+
+        <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div><label class="block font-semibold text-slate-700 mb-1.5">% Sílabo *</label><input type="text" id="if_porc_silabo" placeholder="100%" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300" /></div>
+          <div><label class="block font-semibold text-slate-700 mb-1.5">Prácticas</label><input type="number" id="if_practicas_realizadas" min="0" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 tabular-nums" /></div>
+          <div><label class="block font-semibold text-slate-700 mb-1.5">Laboratorios</label><input type="number" id="if_lab_realizadas" min="0" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 tabular-nums" /></div>
+          <div><label class="block font-semibold text-slate-700 mb-1.5">Proyectos</label><input type="number" id="if_proyectos_realizados" min="0" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 tabular-nums" /></div>
+          <div><label class="block font-semibold text-slate-700 mb-1.5">Nota Alta</label><input type="number" id="if_nota_alta" min="0" max="20" step="0.5" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 tabular-nums" /></div>
+          <div><label class="block font-semibold text-slate-700 mb-1.5">Nota Promedio</label><input type="number" id="if_nota_promedio" min="0" max="20" step="0.01" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 tabular-nums" /></div>
+          <div><label class="block font-semibold text-slate-700 mb-1.5">Nota Baja</label><input type="number" id="if_nota_baja" min="0" max="20" step="0.5" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 tabular-nums" /></div>
+          <div><label class="block font-semibold text-slate-700 mb-1.5">Fecha</label><input type="date" id="if_fecha_informe" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 tabular-nums" /></div>
+        </div>
+
+        <div class="space-y-2 border-t border-slate-200 pt-5">
+          <div class="flex items-center justify-between">
+            <h4 class="text-base font-bold text-slate-900">Logros de Aprendizaje (RA) *</h4>
+            <span class="text-xs text-slate-500">Haz clic en cualquier celda para marcar el nivel</span>
+          </div>
+          <div class="overflow-x-auto border border-slate-300 rounded-xl overflow-hidden">
+            <table class="w-full text-left border-collapse">
+              <thead class="bg-slate-100 text-xs font-bold uppercase text-slate-700 border-b border-slate-300">
+                <tr class="divide-x divide-slate-300">
+                  <th class="py-2.5 px-3 w-1/2">Resultado</th>
+                  <th class="py-2.5 px-2 text-center w-16">N</th>
+                  <th class="py-2.5 px-2 text-center w-16">P</th>
+                  <th class="py-2.5 px-2 text-center w-16">A</th>
+                  <th class="py-2.5 px-2 text-center w-16">B</th>
+                  <th class="py-2.5 px-2 text-center w-16">M</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200">
+                <tr class="divide-x divide-slate-200"><td class="p-2 bg-white"><input type="text" id="if_ra1_nombre" placeholder="RA 1" class="w-full px-3 py-2 rounded-lg border border-slate-300" /></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra1_nivel" value="N" /></label></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra1_nivel" value="P" /></label></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra1_nivel" value="A" /></label></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra1_nivel" value="B" /></label></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra1_nivel" value="M" /></label></td></tr>
+                <tr class="divide-x divide-slate-200"><td class="p-2 bg-white"><input type="text" id="if_ra2_nombre" placeholder="RA 2" class="w-full px-3 py-2 rounded-lg border border-slate-300" /></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra2_nivel" value="N" /></label></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra2_nivel" value="P" /></label></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra2_nivel" value="A" /></label></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra2_nivel" value="B" /></label></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra2_nivel" value="M" /></label></td></tr>
+                <tr class="divide-x divide-slate-200"><td class="p-2 bg-white"><input type="text" id="if_ra3_nombre" placeholder="RA 3" class="w-full px-3 py-2 rounded-lg border border-slate-300" /></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra3_nivel" value="N" /></label></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra3_nivel" value="P" /></label></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra3_nivel" value="A" /></label></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra3_nivel" value="B" /></label></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra3_nivel" value="M" /></label></td></tr>
+                <tr class="divide-x divide-slate-200"><td class="p-2 bg-white"><input type="text" id="if_ra4_nombre" placeholder="RA 4" class="w-full px-3 py-2 rounded-lg border border-slate-300" /></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra4_nivel" value="N" /></label></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra4_nivel" value="P" /></label></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra4_nivel" value="A" /></label></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra4_nivel" value="B" /></label></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra4_nivel" value="M" /></label></td></tr>
+                <tr class="divide-x divide-slate-200"><td class="p-2 bg-white"><input type="text" id="if_ra5_nombre" placeholder="RA 5" class="w-full px-3 py-2 rounded-lg border border-slate-300" /></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra5_nivel" value="N" /></label></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra5_nivel" value="P" /></label></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra5_nivel" value="A" /></label></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra5_nivel" value="B" /></label></td><td class="p-0"><label class="flex items-center justify-center w-full h-12 cursor-pointer hover:bg-blue-50 has-[:checked]:bg-blue-100/80 transition-colors"><input type="radio" class="w-4 h-4 accent-blue-700 cursor-pointer" name="if_ra5_nivel" value="M" /></label></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="space-y-3 border-t border-slate-200 pt-5">
+          <h4 class="text-base font-bold text-slate-900">Observaciones y Aula Virtual</h4>
+          <div class="grid md:grid-cols-2 gap-3.5">
+            <div><label class="block font-semibold text-slate-700 mb-1">Motivo de no logro</label><textarea id="if_obs_motivo_no_logro" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"></textarea></div>
+            <div><label class="block font-semibold text-slate-700 mb-1">Estudiantes</label><textarea id="if_obs_estudiantes" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"></textarea></div>
+            <div><label class="block font-semibold text-slate-700 mb-1">Asistencia y puntualidad</label><textarea id="if_obs_asistencia" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"></textarea></div>
+            <div><label class="block font-semibold text-slate-700 mb-1">Sílabo</label><textarea id="if_obs_silabo" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"></textarea></div>
+            <div><label class="block font-semibold text-slate-700 mb-1">Administrativas</label><textarea id="if_obs_administrativas" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"></textarea></div>
+            <div><label class="block font-semibold text-slate-700 mb-1">Competencias</label><textarea id="if_obs_competencias" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"></textarea></div>
+            <div><label class="block font-semibold text-slate-700 mb-1">Mejora continua</label><textarea id="if_obs_mejora_continua" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"></textarea></div>
+            <div><label class="block font-semibold text-slate-700 mb-1">Actualización docente</label><textarea id="if_obs_actualizacion_docente" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"></textarea></div>
+            <div class="md:col-span-2"><label class="block font-semibold text-slate-700 mb-1">Recomendaciones</label><textarea id="if_obs_recomendaciones" rows="2" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"></textarea></div>
+          </div>
+          <div class="grid sm:grid-cols-3 gap-3 pt-1">
+            <div><label class="block font-semibold text-slate-700 mb-1">Material</label><input type="text" id="if_av_material_curso" class="w-full px-3.5 py-2 rounded-xl border border-slate-300" /></div>
+            <div><label class="block font-semibold text-slate-700 mb-1">Cuestionarios</label><input type="text" id="if_av_cuestionarios" class="w-full px-3.5 py-2 rounded-xl border border-slate-300" /></div>
+            <div><label class="block font-semibold text-slate-700 mb-1">Tareas</label><input type="text" id="if_av_tareas" class="w-full px-3.5 py-2 rounded-xl border border-slate-300" /></div>
+            <div><label class="block font-semibold text-slate-700 mb-1">Foros</label><input type="text" id="if_av_foros" class="w-full px-3.5 py-2 rounded-xl border border-slate-300" /></div>
+            <div><label class="block font-semibold text-slate-700 mb-1">Exámenes</label><input type="text" id="if_av_examenes" class="w-full px-3.5 py-2 rounded-xl border border-slate-300" /></div>
+            <div><label class="block font-semibold text-slate-700 mb-1">Slideshow</label><input type="text" id="if_av_slideshow" class="w-full px-3.5 py-2 rounded-xl border border-slate-300" /></div>
+          </div>
+        </div>
+
+        <div class="space-y-2 border-t border-slate-200 pt-5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h4 class="text-base font-bold text-slate-900">Firma *</h4>
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+              <button type="button" onclick="triggerUploadSignature('final')" class="px-3 py-1.5 rounded-xl bg-white border border-slate-300 hover:border-blue-400 text-slate-700 font-semibold">🖼️ Subir firma</button>
+              <button type="button" onclick="openReuseSignatureModal('final')" class="px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 hover:bg-blue-100 text-blue-700 font-semibold">♻️ Reutilizar firma</button>
+              <button type="button" id="clear_signature_btn_final" class="px-3.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold">Limpiar</button>
+            </div>
+          </div>
+          <div id="signature_pad_wrapper_final" class="signature-pad-wrapper"><canvas id="signature_canvas_final"></canvas></div>
+          <div id="existing_signature_wrapper_final" class="hidden rounded-xl border border-slate-200 p-3 bg-slate-50">
+            <img id="existing_signature_img_final" class="hidden max-h-36 mx-auto rounded-lg bg-white border p-1" alt="Firma" />
+            <iframe id="existing_signature_iframe_final" class="hidden w-full h-40 rounded-lg border bg-white" src="" allow="autoplay"></iframe>
+          </div>
+        </div>
+      </div>
+
+      <div class="border-t border-slate-200 bg-slate-50 px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div id="final-response-final-report" class="text-sm font-medium"></div>
+        <button type="button" id="saveFinalReportBtn" class="px-6 py-3 rounded-xl bg-[#1D4ED8] hover:bg-[#2563EB] text-white text-sm font-semibold shadow-sm transition-colors">Guardar Informe Final</button>
+      </div>
     </div>
+  </div>
 
-    <!-- Librerías Externas -->
-    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-    <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.0.0/dist/signature_pad.umd.min.js"></script>
+  <!-- INPUT OCULTO + MODAL REUTILIZAR FIRMA GUARDADA -->
+  <input type="file" id="sharedSignatureFileInput" accept="image/png,image/jpeg,image/webp" class="hidden" />
+  <div id="reuseSignatureModal" class="hidden fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-sm items-center justify-center p-4">
+    <div class="bg-white rounded-3xl border border-slate-200/90 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.3)] w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+      <div class="bg-gradient-to-r from-blue-50/90 via-slate-50/80 to-indigo-50/60 border-b border-slate-200 px-6 py-4 flex items-center justify-between gap-4">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Elegir firma guardada</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Selecciona una de tus firmas anteriores para reutilizarla en este informe.</p>
+        </div>
+        <button type="button" onclick="closeReuseSignatureModal()" class="p-2 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-white">✕</button>
+      </div>
+      <div id="reuseSignatureGrid" class="p-5 overflow-y-auto grid sm:grid-cols-2 gap-3 text-sm"></div>
+      <div class="border-t border-slate-200 bg-slate-50 px-6 py-3 flex justify-end">
+        <button type="button" onclick="closeReuseSignatureModal()" class="px-4 py-2 rounded-xl bg-white border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-100">Cerrar</button>
+      </div>
+    </div>
+  </div>
 
-    <!-- Lógica de la Aplicación -->
-    <script src="main.js"></script>
+  <!-- MODAL DE CAMBIO / RESTABLECIMIENTO OBLIGATORIO DE CONTRASEÑA -->
+  <div id="forcePasswordModal" class="hidden fixed inset-0 z-[80] bg-slate-900/55 backdrop-blur-sm items-center justify-center p-4">
+    <div class="bg-white rounded-3xl border border-slate-200 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.3)] max-w-md w-full overflow-hidden">
+      <div class="bg-gradient-to-r from-[#0F294A] via-[#173B69] to-[#1D4ED8] px-6 py-5 text-white flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center font-bold text-base shrink-0">🔐</div>
+        <div class="min-w-0">
+          <h3 id="fpTitle" class="text-base font-bold leading-tight">Configura tu nueva contraseña</h3>
+          <p id="fpUserInfo" class="text-xs text-blue-100/90 truncate mt-0.5">—</p>
+        </div>
+      </div>
+
+      <div class="p-6 space-y-4 text-xs">
+        <div id="fpReasonNotice" class="rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-amber-900 font-medium">
+          Para continuar al sistema, define tu contraseña personal (mínimo 6 caracteres).
+        </div>
+
+        <div>
+          <label for="fpNewPassword" class="block font-semibold text-slate-600 mb-1.5">Nueva contraseña</label>
+          <div class="relative">
+            <input id="fpNewPassword" type="password" autocomplete="new-password" placeholder="Mínimo 6 caracteres..." class="w-full pl-3.5 pr-11 py-2.5 rounded-xl bg-[#F7F9FC] border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white" />
+            <button id="fpNewPassToggleBtn" type="button" onclick="togglePasswordEye('fpNewPassword', this)" aria-label="Mostrar u ocultar contraseña" title="Mostrar contraseña" class="absolute inset-y-0 right-2.5 px-1.5 flex items-center text-slate-400 hover:text-blue-700 transition-colors">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div>
+          <label for="fpConfirmPassword" class="block font-semibold text-slate-600 mb-1.5">Confirmar nueva contraseña</label>
+          <div class="relative">
+            <input id="fpConfirmPassword" type="password" autocomplete="new-password" placeholder="Repite tu contraseña..." class="w-full pl-3.5 pr-11 py-2.5 rounded-xl bg-[#F7F9FC] border border-slate-200 text-sm text-slate-900 focus:outline-none focus:border-blue-500 focus:bg-white" />
+            <button id="fpConfirmPassToggleBtn" type="button" onclick="togglePasswordEye('fpConfirmPassword', this)" aria-label="Mostrar u ocultar contraseña" title="Mostrar contraseña" class="absolute inset-y-0 right-2.5 px-1.5 flex items-center text-slate-400 hover:text-blue-700 transition-colors">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="fpError" class="text-rose-600 font-medium min-h-[16px]"></div>
+      </div>
+
+      <div class="border-t border-slate-200 bg-slate-50 px-6 py-3.5 flex items-center justify-between gap-2">
+        <button id="fpSecondaryBtn" type="button" class="px-4 py-2 rounded-xl bg-white border border-slate-300 text-xs font-semibold text-slate-600 hover:bg-slate-100">Cerrar sesión</button>
+        <button id="fpSubmitBtn" type="button" onclick="submitForcePasswordChange()" class="px-5 py-2.5 rounded-xl bg-[#1D4ED8] hover:bg-[#2563EB] text-white text-xs font-semibold shadow-sm">Guardar y Entrar →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MENÚ FLOTANTE RÁPIDO AL ACERCAR O HACER CLIC EN BARRAS DE CUMPLIMIENTO -->
+  <div id="segmentQuickMenu" class="hidden fixed z-[75] w-64 rounded-2xl bg-white border border-slate-200/95 shadow-[0_20px_45px_-12px_rgba(15,23,42,0.28)] p-3 text-xs"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.0.0/dist/signature_pad.umd.min.js"></script>
+  <script src="config.js"></script>
+  <script src="api-client.js"></script>
+  <script src="main.js"></script>
 </body>
-
 </html>

@@ -1,219 +1,110 @@
-const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwliquq5cdKRHEY7SMqy9FAr6xryQHHs6DGd0m_K2qRTPk1jRCbTOYxNFItIhFgiPXh/exec";
+// Control de Sílabos (UPT e ICACIT) conectado directo a Supabase
 
-// --- Selectores del DOM ---
-const semesterSelector = document.getElementById('semester-selector');
-const loadReportBtn = document.getElementById('load-report-btn');
-const exportBtn = document.getElementById('export-btn');
-const dashboardLoader = document.getElementById('dashboard-loader');
-const loaderText = document.getElementById('loader-text');
-const reportContent = document.getElementById('report-content');
-const totalCountEl = document.getElementById('total-count');
-const completedCountEl = document.getElementById('completed-count');
-const pendingCountEl = document.getElementById('pending-count');
-const unregisteredCountEl = document.getElementById('unregistered-count');
-const reportTableHead = document.querySelector('#report-table thead');
-const reportTableBody = document.querySelector('#report-table tbody');
+let silaboRows = [];
 
-let silaboDataCache = [];
-let silaboHeadersCache = [];
-
-// --- Event Listeners ---
-loadReportBtn.addEventListener('click', loadSilaboReportData);
-exportBtn.addEventListener('click', exportToCsv);
-
-function handleSilaboReportData(result) {
-    try {
-        if (!result.success) {
-            throw new Error(result.message || 'Error del servidor.');
-        }
-
-        // Filtramos para conservar únicamente las cabeceras base y las de Sílabos
-        const allHeaders = result.headers || [];
-        const baseHeaders = allHeaders.filter(h => !h.category).map(h => {
-            if (h.key === 'estadoGeneral') {
-                return { key: 'estadoSilabo', label: 'Estado del Sílabo' };
-            }
-            return h;
-        });
-
-        const silaboHeaders = allHeaders.filter(h => h.category === '3. Sílabos');
-        silaboHeadersCache = [...baseHeaders, ...silaboHeaders];
-
-        // Procesamos los datos calculando el estado exclusivo de sílabos para cada curso
-        silaboDataCache = result.data.map(item => {
-            const copy = { ...item };
-            const upt = copy.status_url_silabo_upt && copy.status_url_silabo_upt.status === '✅';
-            const icacit = copy.status_url_silabo_icacit && copy.status_url_silabo_icacit.status === '✅';
-
-            if (copy.estadoGeneral === 'Sin Registro') {
-                copy.estadoSilabo = 'Sin Registro';
-            } else if (upt && icacit) {
-                copy.estadoSilabo = 'Completado';
-            } else {
-                copy.estadoSilabo = 'Pendiente';
-            }
-            return copy;
-        });
-
-        displaySilaboReport(silaboDataCache, silaboHeadersCache);
-    } catch (error) {
-        console.error('Error al procesar datos de sílabos:', error);
-        alert(`No se pudo procesar el reporte: ${error.message}`);
-    } finally {
-        dashboardLoader.style.display = 'none';
-        reportContent.style.display = 'block';
-        loadReportBtn.disabled = false;
-        loadReportBtn.textContent = 'Generar Reporte de Sílabos';
-    }
+function esc(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function loadSilaboReportData() {
-    reportContent.style.display = 'none';
-    exportBtn.style.display = 'none';
-    dashboardLoader.style.display = 'block';
-    loaderText.textContent = 'Consultando estado de sílabos...';
-    loadReportBtn.disabled = true;
-    loadReportBtn.innerHTML = '<div class="spinner" style="width:18px; height:18px; border-width:2px; margin: 0 auto;"></div>';
+window.toggleMobileSidebar = (open) => {
+  document.getElementById('sidebar').classList.toggle('-translate-x-full', !open);
+  document.getElementById('mobileSidebarBackdrop').classList.toggle('hidden', !open);
+};
 
-    const semestre = semesterSelector.value;
-    const oldScript = document.getElementById('jsonp-script-silabos');
-    if (oldScript) { oldScript.remove(); }
-    const script = document.createElement('script');
-    script.id = 'jsonp-script-silabos';
-    // Compatible con la acción getDetailedReport existente
-    script.src = `${WEB_APP_URL}?action=getDetailedReport&semestre=${semestre}&callback=handleSilaboReportData`;
-    document.body.appendChild(script);
+async function loadSilaboData() {
+  const sem = document.getElementById('semester-selector').value;
+  const res = await fetch(`/api/reports/detailed?semestre=${encodeURIComponent(sem)}`);
+  if (res.status === 401) {
+    window.location.href = 'reporte.html';
+    return;
+  }
+  const json = await res.json();
+  if (!json.success) {
+    alert(json.message || 'No se pudieron cargar los datos.');
+    return;
+  }
+  silaboRows = (json.data || []).map((r) => {
+    const upt = r.carpetas?.url_silabo_upt || { count: 0, url: '#', names: [] };
+    const icacit = r.carpetas?.url_silabo_icacit || { count: 0, url: '#', names: [] };
+    const okU = Number(upt.count || 0) > 0 || !!upt.na;
+    const okI = Number(icacit.count || 0) > 0 || !!icacit.na;
+    let estado = 'Pendiente';
+    if (r.estado_general === 'Sin Registro') estado = 'Sin Registro';
+    else if (okU && okI) estado = 'Completado';
+    return { ...r, upt, icacit, okU, okI, estadoSilabo: estado };
+  });
+  renderSilabos();
 }
 
-function displaySilaboReport(data, headers) {
-    const total = data.length;
-    const completados = data.filter(item => item.estadoSilabo === 'Completado').length;
-    const pendientes = data.filter(item => item.estadoSilabo === 'Pendiente').length;
-    const sinRegistro = data.filter(item => item.estadoSilabo === 'Sin Registro').length;
+function renderSilabos() {
+  const q = (document.getElementById('silaboSearch').value || '').trim().toLowerCase();
+  const rows = q ? silaboRows.filter((r) => `${r.docente} ${r.codigo} ${r.curso}`.toLowerCase().includes(q)) : silaboRows;
 
-    totalCountEl.textContent = total;
-    completedCountEl.textContent = completados;
-    pendingCountEl.textContent = pendientes;
-    unregisteredCountEl.textContent = sinRegistro;
+  const total = rows.length;
+  const done = rows.filter((r) => r.estadoSilabo === 'Completado').length;
+  const pend = rows.filter((r) => r.estadoSilabo === 'Pendiente').length;
+  const none = rows.filter((r) => r.estadoSilabo === 'Sin Registro').length;
 
-    reportTableHead.innerHTML = '';
-    const headerRow1 = document.createElement('tr'); // Categoría principal
-    const headerRow2 = document.createElement('tr'); // Subcategoría
-    const headerRow3 = document.createElement('tr'); // Evidencias (Sil. UPT, Sil. ICACIT)
+  document.getElementById('kpiGrid').innerHTML = [
+    { label: 'Total Cursos', val: total, pill: 'bg-blue-50 text-blue-700 border-blue-200', sub: 'Carga académica' },
+    { label: 'Sílabos Completos (Ambos)', val: done, pill: 'bg-emerald-50 text-emerald-700 border-emerald-200', sub: total ? `${((done / total) * 100).toFixed(1)}%` : '0%' },
+    { label: 'Parcial / Pendiente', val: pend, pill: 'bg-amber-50 text-amber-700 border-amber-200', sub: 'Falta UPT o ICACIT' },
+    { label: 'Carpetas No Creadas', val: none, pill: 'bg-rose-50 text-rose-600 border-rose-200', sub: 'Sin Registro' }
+  ]
+    .map(
+      (k) => `
+      <div class="bg-white rounded-2xl border border-slate-200/80 p-5">
+        <div class="text-xs font-medium text-slate-500">${k.label}</div>
+        <div class="text-2xl font-bold text-slate-900 mt-1 tabular-nums">${k.val}</div>
+        <span class="inline-block mt-2 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${k.pill} tabular-nums">${k.sub}</span>
+      </div>`
+    )
+    .join('');
 
-    const baseHeaders = headers.filter(h => !h.category);
-    baseHeaders.forEach(header => {
-        const th = document.createElement('th');
-        th.textContent = header.label;
-        th.rowSpan = 3;
-        th.classList.add('base-header');
-        headerRow1.appendChild(th);
-    });
+  const tbody = document.querySelector('#report-table tbody');
+  tbody.innerHTML = rows
+    .map((r) => {
+      const badge =
+        r.estadoSilabo === 'Completado'
+          ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Completado</span>`
+          : r.estadoSilabo === 'Pendiente'
+          ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">Pendiente</span>`
+          : `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-600 border border-rose-200">Sin Registro</span>`;
 
-    const categoryGroups = {};
-    headers.forEach(h => {
-        if (h.category) {
-            if (!categoryGroups[h.category]) categoryGroups[h.category] = {};
-            if (!categoryGroups[h.category][h.subcategory]) categoryGroups[h.category][h.subcategory] = [];
-            categoryGroups[h.category][h.subcategory].push(h);
-        }
-    });
+      const linkCell = (obj, ok) =>
+        obj?.url && obj.url !== '#'
+          ? `<a href="${esc(obj.url)}" target="_blank" title="${esc((obj.names || []).join('\n'))}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold ${
+              ok ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'
+            }">${ok ? `✅ ${obj.count || 'N/A'}` : '🟡 Vacío'} ↗</a>`
+          : `<span class="text-slate-400">❌ Sin carpeta</span>`;
 
-    for (const categoryName in categoryGroups) {
-        const subcategories = categoryGroups[categoryName];
-        let categoryColspan = 0;
-        for (const subcategoryName in subcategories) {
-            categoryColspan += subcategories[subcategoryName].length;
-        }
-
-        const catTh = document.createElement('th');
-        catTh.textContent = categoryName;
-        catTh.colSpan = categoryColspan;
-        catTh.classList.add('category-header', 'category-silabos');
-        headerRow1.appendChild(catTh);
-
-        for (const subcategoryName in subcategories) {
-            const items = subcategories[subcategoryName];
-            const subCatTh = document.createElement('th');
-            subCatTh.textContent = subcategoryName;
-            subCatTh.colSpan = items.length;
-            subCatTh.classList.add('subcategory-header');
-            headerRow2.appendChild(subCatTh);
-
-            items.forEach(item => {
-                const itemTh = document.createElement('th');
-                itemTh.textContent = item.label;
-                headerRow3.appendChild(itemTh);
-            });
-        }
-    }
-
-    reportTableHead.appendChild(headerRow1);
-    reportTableHead.appendChild(headerRow2);
-    reportTableHead.appendChild(headerRow3);
-
-    reportTableBody.innerHTML = '';
-    const sortedData = [...data].sort((a, b) => a.docente.localeCompare(b.docente));
-
-    sortedData.forEach(item => {
-        const row = document.createElement('tr');
-        headers.forEach(header => {
-            const td = document.createElement('td');
-            const value = item[header.key];
-
-            if (header.category) {
-                td.classList.add('status-cell');
-                const tooltipText = value && value.names && value.names.length > 0 ? value.names.join('<br>') : '(Vacío)';
-                td.innerHTML = `
-                    <div class="tooltip">
-                      <a href="${(value && value.url) ? value.url : '#'}" target="_blank">${(value && value.status) ? value.status : '❌'}</a>
-                      <span class="tooltiptext">${tooltipText}</span>
-                    </div>`;
-            } else if (header.key === 'estadoSilabo') {
-                let statusClass = '';
-                if (value === 'Completado') statusClass = 'status-completado';
-                else if (value === 'Pendiente') statusClass = 'status-pendiente';
-                else statusClass = 'status-sin-registro';
-
-                td.innerHTML = `<span class="status-tag ${statusClass}">${value}</span>`;
-            } else {
-                td.textContent = value || 'N/A';
-            }
-            row.appendChild(td);
-        });
-        reportTableBody.appendChild(row);
-    });
-
-    exportBtn.style.display = 'inline-flex';
+      return `
+        <tr class="hover:bg-slate-50/70">
+          <td class="py-3 pl-5 pr-3 font-medium text-slate-800">${esc(r.docente)}</td>
+          <td class="py-3 px-3 font-semibold text-blue-700 tabular-nums">${esc(r.codigo)}</td>
+          <td class="py-3 px-3 text-slate-700">${esc(r.curso)}</td>
+          <td class="py-3 px-3 text-center"><span class="px-2 py-0.5 rounded bg-slate-100 font-semibold">${esc(r.seccion)}</span></td>
+          <td class="py-3 px-3 text-center">${linkCell(r.upt, r.okU)}</td>
+          <td class="py-3 px-3 text-center">${linkCell(r.icacit, r.okI)}</td>
+          <td class="py-3 pl-3 pr-5 text-right">${badge}</td>
+        </tr>`;
+    })
+    .join('');
 }
 
-function exportToCsv() {
-    if (!silaboDataCache || silaboDataCache.length === 0) {
-        alert("No hay datos para exportar.");
-        return;
-    }
+window.exportSilabosCsv = () => {
+  const hdr = '"Docente";"Codigo";"Curso";"Seccion";"Silabo UPT";"Silabo ICACIT";"Estado"';
+  const lines = silaboRows.map((r) =>
+    [r.docente, r.codigo, r.curso, r.seccion, r.okU ? 'OK' : 'Falta', r.okI ? 'OK' : 'Falta', r.estadoSilabo]
+      .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+      .join(';')
+  );
+  const blob = new Blob(['\uFEFF' + hdr + '\r\n' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `reporte_silabos_${document.getElementById('semester-selector').value}.csv`;
+  a.click();
+};
 
-    const headersLine = silaboHeadersCache.map(h => `"${h.label.replace(/"/g, '""')}"`).join(';');
-    
-    const rows = silaboDataCache.map(item => {
-        const rowData = silaboHeadersCache.map(header => {
-            let cellValue = item[header.key] || '';
-            if (header.category) {
-                cellValue = (cellValue && cellValue.status) ? cellValue.status : '❌';
-            }
-            return `"${String(cellValue).replace(/"/g, '""')}"`;
-        });
-        return rowData.join(';');
-    });
-
-    const csvContent = "\uFEFF" + headersLine + "\r\n" + rows.join("\r\n");
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const link = document.createElement("a");
-    const url = URL.createObjectURL(blob);
-    link.setAttribute("href", url);
-    link.setAttribute("download", `reporte_silabos_${semesterSelector.value}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-}
+document.getElementById('semester-selector').addEventListener('change', loadSilaboData);
+loadSilaboData();

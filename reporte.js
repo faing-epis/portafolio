@@ -1,136 +1,3054 @@
-// Usamos la MISMA URL de implementación que la aplicación principal
-const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbwliquq5cdKRHEY7SMqy9FAr6xryQHHs6DGd0m_K2qRTPk1jRCbTOYxNFItIhFgiPXh/exec";
+// EPIS - Panel de Administración (Cumplimiento, Usuarios, Carga Académica y Google Drive)
 
-// --- Selectores del DOM del Reporte ---
-const semesterSelector = document.getElementById('semester-selector');
-const reportTypeSelector = document.getElementById('report-type-selector');
-const loadReportBtn = document.getElementById('load-report-btn');
-const dashboardLoader = document.getElementById('dashboard-loader');
-const reportContent = document.getElementById('report-content');
-const totalCountEl = document.getElementById('total-count');
-const completedCountEl = document.getElementById('completed-count');
-const pendingCountEl = document.getElementById('pending-count');
-const unregisteredCountEl = document.getElementById('unregistered-count');
-const reportTableBody = document.querySelector('#report-table tbody');
+const REPORT_META = [
+  { id: 'entryTest', short: 'Entrada', label: 'Prueba de Entrada', hex: '#2563EB' },
+  { id: 'portfolio_I', short: 'Port. U1', label: 'Portafolio Unidad I', hex: '#0D9488' },
+  { id: 'portfolio_II', short: 'Port. U2', label: 'Portafolio Unidad II', hex: '#6366F1' },
+  { id: 'portfolio_III', short: 'Port. U3', label: 'Portafolio Unidad III', hex: '#0EA5E9' },
+  { id: 'docPortfolio', short: 'Evidencias', label: 'Evidencias Drive (45)', hex: '#8B5CF6' },
+  { id: 'finalReport', short: 'Final', label: 'Informe Final', hex: '#10B981' }
+];
 
-// --- Event Listener ---
-loadReportBtn.addEventListener('click', loadReportData);
+const CAT_BADGES = {
+  '1. Info General': 'bg-blue-50 text-blue-800',
+  '2. Prueba de Entrada': 'bg-indigo-50 text-indigo-800',
+  '3. Sílabos': 'bg-teal-50 text-teal-800',
+  '4. Unidad I': 'bg-emerald-50 text-emerald-800',
+  '5. Unidad II': 'bg-amber-50 text-amber-800',
+  '6. Unidad III': 'bg-sky-50 text-sky-800'
+};
 
-/**
- * Esta es la función que será llamada por el backend (JSONP).
- * Se define a nivel global para que sea accesible.
- * @param {object} result El objeto devuelto por el script de Google.
- */
-function handleReportData(result) {
-    try {
-        if (!result.success) {
-            throw new Error(result.message || 'Error desconocido del servidor.');
-        }
-        // Si todo sale bien, mostramos los datos
-        displayReportData(result.data);
-    } catch (error) {
-        console.error('Error al procesar los datos del reporte:', error);
-        alert(`No se pudo procesar el reporte: ${error.message}`);
-    } finally {
-        // Restauramos la UI sin importar el resultado
-        dashboardLoader.style.display = 'none';
-        reportContent.style.display = 'block';
-        loadReportBtn.disabled = false;
-        loadReportBtn.textContent = 'Generar Reporte';
-    }
+const st = {
+  section: 'cumplimiento',
+  subTabs: {
+    cumplimiento: 'panorama',
+    auditoria_drive: 'matriz',
+    gestion_drive: 'carga'
+  },
+  matrixScope: 'mandatory',
+  matrixViewMode: 'stages',
+  activeEvidenceCell: null,
+  activeEvidenceCat: null,
+  drawerWide: false,
+  searchQuery: '',
+  sort: {
+    panorama: { key: 'docente', dir: 'asc' },
+    detalle: { key: 'docente', dir: 'asc' },
+    matriz: { key: 'docente', dir: 'asc' },
+    silabos: { key: 'docente', dir: 'asc' },
+    usuarios: { key: 'nombre_completo', dir: 'asc' },
+    carga: { key: 'codigo_curso', dir: 'asc' }
+  },
+  adminUser: null,
+  rows: [],
+  auditLogs: [],
+  moduleStats: [],
+  auditCatalog: [],
+  auditRows: [],
+  users: [],
+  cargaData: { semestres: [], cursos: [], users: [], carga: [], folderMap: {} },
+  driveConfig: null,
+  expandedTeachers: {},
+  drawerStatus: 'Todos',
+  drawerTitle: 'Detalle',
+  metaModalMode: 'semestre',
+  history: {
+    month: '',
+    selectedDate: null,
+    actorRol: '',
+    calendarDays: [],
+    events: []
+  }
+};
+
+const semesterSel = document.getElementById('semester-selector');
+const reportTypeSel = document.getElementById('report-type-selector');
+const filterInput = document.getElementById('teacherFilterInput');
+
+function compareValues(a, b, dir = 'asc') {
+  const m = dir === 'desc' ? -1 : 1;
+  if (typeof a === 'number' && typeof b === 'number') return (a - b) * m;
+  return String(a ?? '').localeCompare(String(b ?? ''), 'es', { sensitivity: 'base', numeric: true }) * m;
 }
 
-/**
- * Inicia el proceso de carga de datos mediante la técnica JSONP.
- */
-function loadReportData() {
-    // 1. Preparamos la UI para la carga
-    reportContent.style.display = 'none';
-    dashboardLoader.style.display = 'block';
-    loadReportBtn.disabled = true;
-    loadReportBtn.innerHTML = '<div class="spinner" style="width:18px; height:18px; border-width:2px; margin: 0 auto;"></div>';
-
-    // 2. Obtenemos los valores de los filtros
-    const semestre = semesterSelector.value;
-    const reportType = reportTypeSelector.value;
-
-    // 3. Eliminamos cualquier script antiguo para evitar duplicados
-    const oldScript = document.getElementById('jsonp-script');
-    if (oldScript) {
-        oldScript.remove();
-    }
-
-    // 4. Creamos una etiqueta <script> dinámicamente
-    const script = document.createElement('script');
-    script.id = 'jsonp-script';
-
-    // --- [CORRECCIÓN CRÍTICA AQUÍ] ---
-    // Usamos la constante WEB_APP_URL para construir la URL completa
-    script.src = `${WEB_APP_URL}?semestre=${semestre}&reportType=${reportType}&callback=handleReportData`;
-
-    // 5. Añadimos el script al documento, lo que disparará la petición
-    document.body.appendChild(script);
+function sortArrow(tableKey, colKey) {
+  const cur = st.sort[tableKey];
+  if (!cur || cur.key !== colKey) return '<span class="text-slate-300 ml-1">⇅</span>';
+  return cur.dir === 'asc' ? '<span class="text-blue-600 ml-1">↑</span>' : '<span class="text-blue-600 ml-1">↓</span>';
 }
 
-/**
- * Toma los datos del reporte y los muestra en la página.
- * @param {Array<object>} data Un array con los datos de cada curso.
- */
-function displayReportData(data) {
-    // 1. Calcular las métricas
-    const total = data.length;
-    const completados = data.filter(item => item.estado === 'Completado').length;
-    const pendientes = data.filter(item => item.estado === 'Pendiente').length;
-    const sinRegistro = data.filter(item => item.estado === 'Sin Registro').length;
+function thSort(tableKey, colKey, label, fnName, cls = '') {
+  return `<th onclick="toggleTableSort('${tableKey}','${colKey}','${fnName}')" class="${cls} cursor-pointer select-none hover:bg-slate-100/80 hover:text-slate-900 transition-colors">${label}${sortArrow(tableKey, colKey)}</th>`;
+}
 
-    // 2. Actualizar las tarjetas de métricas
-    totalCountEl.textContent = total;
-    completedCountEl.textContent = completados;
-    pendingCountEl.textContent = pendientes;
-    unregisteredCountEl.textContent = sinRegistro;
+window.toggleTableSort = (tableKey, colKey, fnName) => {
+  const cur = st.sort[tableKey];
+  if (!cur) return;
+  if (cur.key === colKey) cur.dir = cur.dir === 'asc' ? 'desc' : 'asc';
+  else {
+    cur.key = colKey;
+    cur.dir = 'asc';
+  }
+  if (typeof window[fnName] === 'function') window[fnName]();
+};
 
-    // 3. Limpiar y rellenar la tabla
-    reportTableBody.innerHTML = ''; // Limpiamos la tabla anterior
+window.handleGlobalSearch = (val) => {
+  st.searchQuery = String(val ?? '');
+  ['teacherFilterInput', 'auditSearchInput', 'usersSearchInput', 'cargaSearchInput'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el && el.value !== st.searchQuery) el.value = st.searchQuery;
+  });
+  renderAll();
+  renderUnifiedAudit();
+  if (st.users?.length) renderUsersTable();
+  if (st.cargaData?.carga) renderCargaTable();
+};
 
-    if (total === 0) {
-        reportTableBody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding: 20px;">No se encontraron cursos en la carga horaria para este semestre.</td></tr>';
+function esc(s) {
+  return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function initials(name) {
+  const clean = String(name || '').replace(/^(DR\.|DRA\.|MAG\.|MTRO\.|MTRA\.|ING\.|MSC\.|LIC\.)\s+/i, '').trim();
+  const p = clean.split(/\s+/).filter(Boolean);
+  return p.length >= 2 ? (p[0][0] + p[1][0]).toUpperCase() : (clean.slice(0, 2) || 'AD').toUpperCase();
+}
+
+function avatarHtml(name) {
+  return `<div class="w-9 h-9 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 font-bold text-xs flex items-center justify-center shrink-0">${initials(name)}</div>`;
+}
+
+function hideSplash() {
+  const s = document.getElementById('splashScreen');
+  s.classList.add('opacity-0', 'pointer-events-none');
+  setTimeout(() => s.classList.add('hidden'), 250);
+}
+
+function showSplash(msg) {
+  const s = document.getElementById('splashScreen');
+  if (msg) document.getElementById('splashText').textContent = msg;
+  s.classList.remove('hidden', 'opacity-0', 'pointer-events-none');
+}
+
+window.toggleSidebar = (show) => {
+  const sb = document.getElementById('sidebar');
+  const openBtn = document.getElementById('showSidebarBtn');
+  if (!sb) return;
+  if (show) {
+    sb.classList.remove('lg:w-0', 'lg:opacity-0', 'lg:border-r-0');
+    sb.classList.add('w-64', 'opacity-100');
+    if (openBtn) openBtn.classList.add('hidden');
+  } else {
+    sb.classList.remove('w-64', 'opacity-100');
+    sb.classList.add('lg:w-0', 'lg:opacity-0', 'lg:border-r-0');
+    if (openBtn) openBtn.classList.remove('hidden');
+  }
+};
+
+window.toggleMobileSidebar = (open) => {
+  document.getElementById('sidebar').classList.toggle('-translate-x-full', !open);
+  document.getElementById('mobileSidebarBackdrop').classList.toggle('hidden', !open);
+};
+
+// ---- Autenticación Admin ----
+async function checkAdminAuth() {
+  const qs = new URLSearchParams(window.location.search);
+  if (qs.get('reset')) {
+    window.location.replace(`index.html${window.location.search}`);
+    return;
+  }
+  try {
+    const res = await fetch('/api/session').then((r) => r.json());
+    if (res.authenticated && res.teacher && res.teacher.rol === 'admin') {
+      if (res.teacher.must_change_password) {
+        window.location.replace('index.html?returnTo=reporte');
         return;
+      }
+      enterAdminApp(res.teacher);
+    } else {
+      showAdminLoginGate();
     }
+  } catch (err) {
+    showAdminLoginGate();
+  }
+}
 
-    // Ordenamos los datos para agrupar por docente
-    data.sort((a, b) => a.docente.localeCompare(b.docente));
+function showAdminLoginGate() {
+  document.getElementById('adminAppShell').classList.add('hidden');
+  document.getElementById('adminLoginGate').classList.remove('hidden');
+  hideSplash();
+  setTimeout(() => document.getElementById('adminLoginUser').focus(), 50);
+}
 
-    data.forEach(item => {
-        const row = document.createElement('tr');
+async function submitAdminLogin() {
+  const user = document.getElementById('adminLoginUser').value.trim();
+  const password = document.getElementById('adminLoginPass').value;
+  const errEl = document.getElementById('adminLoginError');
+  const btn = document.getElementById('adminLoginSubmitBtn');
+  if (!user || !password) {
+    errEl.textContent = 'Ingrese usuario y contraseña.';
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = 'Verificando...';
+  errEl.textContent = '';
 
-        // Definimos el estilo y el emoji para cada estado
-        let statusClass = '';
-        let statusEmoji = '';
-        switch (item.estado) {
-            case 'Completado':
-                statusClass = 'status-completado';
-                statusEmoji = '✅';
-                break;
-            case 'Pendiente':
-                statusClass = 'status-pendiente';
-                statusEmoji = '🟡';
-                break;
-            case 'Sin Registro':
-                statusClass = 'status-sin-registro';
-                statusEmoji = '❌';
-                break;
-        }
+  try {
+    const res = await fetch('/api/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ teacherName: user, password })
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json.message || 'Credenciales incorrectas.');
+    if (json.teacher.rol !== 'admin') throw new Error('Esta cuenta no tiene permisos de administrador.');
+    if (json.teacher.must_change_password) {
+      window.location.href = 'index.html?returnTo=reporte';
+      return;
+    }
+    enterAdminApp(json.teacher);
+  } catch (err) {
+    errEl.textContent = err.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Ingresar →';
+  }
+}
 
-        const statusCell = `<span class="status-tag ${statusClass}">${statusEmoji} ${item.estado}</span>`;
+document.getElementById('adminLoginSubmitBtn').addEventListener('click', submitAdminLogin);
+document.getElementById('adminLoginPass').addEventListener('keypress', (e) => {
+  if (e.key === 'Enter') submitAdminLogin();
+});
 
-        row.innerHTML = `
-            <td>${item.docente || 'N/A'}</td>
-            <td>${item.curso || 'N/A'}</td>
-            <td>${item.seccion || 'N/A'}</td>
-            <td>${statusCell}</td>
-        `;
+window.adminLogout = async () => {
+  await fetch('/api/logout', { method: 'POST' });
+  st.adminUser = null;
+  showAdminLoginGate();
+};
 
-        reportTableBody.appendChild(row);
+async function enterAdminApp(adminUser) {
+  st.adminUser = adminUser;
+  document.getElementById('adminLoginGate').classList.add('hidden');
+  document.getElementById('adminAppShell').classList.remove('hidden');
+  document.getElementById('adminDisplayName').textContent = adminUser.nombre_completo;
+  document.getElementById('adminAvatarInitials').textContent = initials(adminUser.nombre_completo);
+  switchSection('cumplimiento');
+  try {
+    const initRes = await fetch('/api/initial-data').then((r) => r.json());
+    if (initRes.success && initRes.data?.semestres?.length) {
+      const defSem = initRes.data.defaultSemestre || '2026-2';
+      st.defaultSemestre = defSem;
+      semesterSel.innerHTML = initRes.data.semestres
+        .map((s) => `<option value="${esc(s.codigo)}">Semestre ${esc(s.codigo)}${s.codigo === defSem ? ' ★' : ''}</option>`)
+        .join('');
+      semesterSel.value = initRes.data.semestres.some((s) => s.codigo === defSem) ? defSem : initRes.data.semestres[0].codigo;
+    }
+  } catch {}
+  await Promise.all([loadAllData(), loadUsersAdmin(), loadDetailedAuditData(), loadHistoryCalendar(true)]);
+  await loadCargaAdmin();
+}
+
+const ALL_CONTENT_VIEWS = ['panorama', 'detalle', 'auditoria', 'matriz', 'silabos', 'usuarios', 'carga', 'historial'];
+
+function applyActiveSubTabView() {
+  let activeView = 'usuarios';
+  if (st.section === 'cumplimiento') activeView = st.subTabs.cumplimiento;
+  else if (st.section === 'auditoria_drive') activeView = st.subTabs.auditoria_drive;
+  else if (st.section === 'gestion_drive') activeView = 'carga';
+  else if (st.section === 'historial') activeView = 'historial';
+
+  if (activeView === 'matriz') st.matrixViewMode = 'stages';
+  else if (activeView === 'matriz_detallada') st.matrixViewMode = 'matrix';
+
+  const domView = activeView === 'matriz_detallada' ? 'matriz' : activeView;
+  ALL_CONTENT_VIEWS.forEach((v) => {
+    const el = document.getElementById(`view-${v}`);
+    if (el) el.classList.toggle('hidden', v !== domView);
+  });
+
+  document.getElementById('cumplimientoTabBar').classList.toggle('hidden', st.section !== 'cumplimiento');
+  document.getElementById('auditoriaTabBar').classList.toggle('hidden', st.section !== 'auditoria_drive');
+
+  const scopeWrap = document.getElementById('matrixScopeWrap');
+  if (scopeWrap) scopeWrap.classList.toggle('hidden', st.subTabs.auditoria_drive === 'silabos');
+
+  document.querySelectorAll('.subtab').forEach((btn) => {
+    const act = btn.dataset.subtab === activeView;
+    btn.className = act
+      ? 'subtab px-3.5 py-1.5 rounded-lg bg-white text-slate-900 shadow-xs text-xs font-semibold transition-all flex items-center gap-1.5'
+      : 'subtab px-3.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 text-xs font-semibold transition-all flex items-center gap-1.5';
+  });
+}
+
+window.switchSection = (section) => {
+  st.section = section;
+  document.querySelectorAll('.sec-nav').forEach((b) => {
+    const act = b.dataset.sec === section;
+    b.className = act
+      ? 'sec-nav w-full text-left px-3 py-2.5 rounded-xl bg-blue-600 text-white transition-all flex items-center justify-between gap-2 shadow-xs'
+      : 'sec-nav w-full text-left px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-50 transition-all flex items-center justify-between gap-2';
+  });
+
+  const titles = {
+    cumplimiento: ['Cumplimiento de Informes', 'Panorama general, secciones asignadas y actividad reciente'],
+    auditoria_drive: ['Evidencias y Control de Sílabos', 'Matriz de 45 carpetas en Drive y verificación de sílabos'],
+    usuarios: ['Usuarios y Docentes', 'Cuentas, datos institucionales, contraseñas y vista docente'],
+    gestion_drive: ['Carga Académica', 'Paso 1: Semestre · Paso 2: Asignar o Importar · Paso 3: Generar Drive'],
+    historial: ['Calendario e Historial de Cambios', 'Registro cronológico de actualizaciones de administradores y docentes']
+  };
+  const [t, sub] = titles[section] || ['Panel Admin', ''];
+  document.getElementById('viewTitle').textContent = t;
+  document.getElementById('viewSubtitle').textContent = sub;
+
+  applyActiveSubTabView();
+
+  if (section === 'auditoria_drive') loadDetailedAuditData();
+  if (section === 'usuarios') loadUsersAdmin();
+  if (section === 'gestion_drive') loadCargaAdmin();
+  if (section === 'historial') loadHistoryCalendar(false);
+  toggleMobileSidebar(false);
+};
+
+window.switchSubTab = (section, subtab) => {
+  st.section = section;
+  st.subTabs[section] = subtab;
+  applyActiveSubTabView();
+  if (subtab === 'matriz' || subtab === 'matriz_detallada' || subtab === 'silabos') renderUnifiedAudit();
+  if (subtab === 'carga') loadCargaAdmin();
+  if (subtab === 'drive') loadDriveConfig();
+};
+
+// ---- Reportes ----
+async function loadAllData() {
+  showSplash(`Cargando ${reportTypeSel.options[reportTypeSel.selectedIndex].text}...`);
+  try {
+    const sem = semesterSel.value;
+    const type = reportTypeSel.value;
+    const [activeRes, ...allModules] = await Promise.all([
+      fetch(`/api/reports/dashboard?semestre=${encodeURIComponent(sem)}&reportType=${encodeURIComponent(type)}`).then((r) => r.json()),
+      ...REPORT_META.map((m) =>
+        fetch(`/api/reports/dashboard?semestre=${encodeURIComponent(sem)}&reportType=${encodeURIComponent(m.id)}`).then((r) => r.json())
+      )
+    ]);
+
+    if (!activeRes.success) throw new Error(activeRes.message);
+    st.rows = activeRes.data || [];
+    st.auditLogs = activeRes.auditLogs || [];
+    st.moduleStats = REPORT_META.map((m, idx) => {
+      const list = allModules[idx]?.data || [];
+      const done = list.filter((x) => x.estado === 'Completado').length;
+      return { ...m, total: list.length, done, pct: list.length > 0 ? (done / list.length) * 100 : 0 };
     });
 
+    renderAll();
+  } catch (err) {
+    console.error(err);
+  } finally {
+    hideSplash();
+  }
 }
+
+function getFilteredRows() {
+  const q = (st.searchQuery || filterInput.value || '').trim().toLowerCase();
+  return q ? st.rows.filter((r) => `${r.docente} ${r.curso} ${r.codigo} ${r.seccion} ${r.estado}`.toLowerCase().includes(q)) : st.rows;
+}
+
+window.rerenderCumplimientoTables = () => {
+  const rows = getFilteredRows();
+  renderTeacherGroups(rows);
+  renderFlatTable(rows);
+};
+
+function renderAll() {
+  const rows = getFilteredRows();
+  const total = rows.length;
+  const done = rows.filter((r) => r.estado === 'Completado').length;
+  const pend = rows.filter((r) => r.estado === 'Pendiente').length;
+  const none = rows.filter((r) => r.estado === 'Sin Registro').length;
+  const pctDone = total > 0 ? ((done / total) * 100).toFixed(1) : '0.0';
+  const teachersCount = new Set(rows.map((r) => r.docente)).size;
+
+  document.getElementById('heroTotalCourses').textContent = total;
+  document.getElementById('heroCompletionPct').textContent = pctDone + '%';
+  document.getElementById('heroTeachersCount').textContent = teachersCount;
+  document.getElementById('navCoursesBadge').textContent = total;
+  document.getElementById('navAuditBadge').textContent = st.auditLogs.length;
+
+  renderKpis(total, done, pend, none, pctDone);
+  renderDonut(total, done, pend, none);
+  renderModuleBars();
+  renderTeacherGroups(rows);
+  renderFlatTable(rows);
+  renderAuditLogs();
+}
+
+function renderKpis(total, done, pend, none, pctDone) {
+  const cards = [
+    { status: 'Todos', title: 'Total Asignaciones', val: total, sub: `${new Set(st.rows.map((r) => r.docente)).size} docentes`, pill: 'bg-blue-50 text-blue-700 border-blue-200/80' },
+    { status: 'Completado', title: 'Completados', val: done, sub: `${pctDone}% avance`, pill: 'bg-emerald-50 text-emerald-700 border-emerald-200/80' },
+    { status: 'Pendiente', title: 'Pendientes', val: pend, sub: total ? `${((pend / total) * 100).toFixed(1)}%` : '0%', pill: 'bg-amber-50 text-amber-700 border-amber-200/80' },
+    { status: 'Sin Registro', title: 'Sin Registro', val: none, sub: total ? `${((none / total) * 100).toFixed(1)}%` : '0%', pill: 'bg-rose-50 text-rose-600 border-rose-200/80' }
+  ];
+
+  document.getElementById('kpiGrid').innerHTML = cards
+    .map(
+      (c) => `
+      <div onclick="openStatusDrawer('${c.status}', '${esc(c.title)}')" class="bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4 hover:shadow-md hover:border-blue-200 cursor-pointer transition-all flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-[11px] font-medium text-slate-500 truncate">${c.title}</div>
+          <div class="text-xl sm:text-2xl font-bold text-slate-900 mt-0.5 tabular-nums">${c.val}</div>
+        </div>
+        <span class="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${c.pill} tabular-nums">${c.sub}</span>
+      </div>`
+    )
+    .join('');
+}
+
+function renderDonut(total, done, pend, none) {
+  const segs = [
+    { label: 'Completado', count: done, color: '#10B981', pill: 'bg-emerald-50 text-emerald-700 border-emerald-200/80' },
+    { label: 'Pendiente', count: pend, color: '#F59E0B', pill: 'bg-amber-50 text-amber-700 border-amber-200/80' },
+    { label: 'Sin Registro', count: none, color: '#F43F5E', pill: 'bg-rose-50 text-rose-600 border-rose-200/80' }
+  ];
+  const r = 46;
+  const circ = 2 * Math.PI * r;
+  let offset = 0;
+
+  document.getElementById('donutSvg').innerHTML = segs
+    .map((s) => {
+      const len = (total > 0 ? s.count / total : 0) * circ;
+      const el = `<circle cx="60" cy="60" r="${r}" fill="none" stroke="${s.color}" stroke-width="14" stroke-dasharray="${len} ${circ - len}" stroke-dashoffset="${-offset}" class="cursor-pointer hover:opacity-80" onclick="openStatusDrawer('${s.label}', '${s.label}')" />`;
+      offset += len;
+      return el;
+    })
+    .join('');
+
+  document.getElementById('donutCenterValue').textContent = (total > 0 ? ((done / total) * 100).toFixed(1) : '0.0') + '%';
+  document.getElementById('donutCenterSub').textContent = `${done}/${total}`;
+
+  document.getElementById('donutLegend').innerHTML = segs
+    .map((s) => `
+      <button type="button" onclick="openStatusDrawer('${s.label}', '${s.label}')" class="w-full flex items-center justify-between p-2 rounded-xl hover:bg-slate-50 text-xs">
+        <div class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full" style="background:${s.color}"></span><span class="font-semibold text-slate-700">${s.label}</span></div>
+        <span class="px-2 py-0.5 rounded-md border text-[11px] font-semibold ${s.pill} tabular-nums">${s.count}</span>
+      </button>`)
+    .join('');
+}
+
+function renderModuleBars() {
+  const activeId = reportTypeSel.value;
+  document.getElementById('moduleBars').innerHTML = st.moduleStats
+    .map((m) => {
+      const h = Math.max(8, Math.round(m.pct));
+      const isAct = m.id === activeId;
+      return `
+        <button type="button" onclick="reportTypeSel.value='${m.id}';loadAllData();" class="flex-1 flex flex-col items-center gap-2">
+          <span class="text-[11px] font-bold tabular-nums ${isAct ? 'text-blue-700' : 'text-slate-600'}">${m.pct.toFixed(0)}%</span>
+          <div class="w-full max-w-[44px] h-36 bg-slate-100 rounded-xl flex items-end overflow-hidden p-1 ${isAct ? 'ring-2 ring-blue-500/40' : ''}">
+            <div class="w-full rounded-lg transition-all duration-500" style="height:${h}%; background:${m.hex}; opacity:${isAct ? '1' : '0.68'}"></div>
+          </div>
+          <span class="text-[11px] ${isAct ? 'text-blue-700 font-bold' : 'text-slate-500'} truncate">${m.short}</span>
+        </button>`;
+    })
+    .join('');
+}
+
+function statusBadge(stText) {
+  if (stText === 'Completado') return `<span class="whitespace-nowrap inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80">✅ Completado</span>`;
+  if (stText === 'Pendiente') return `<span class="whitespace-nowrap inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200/80">🟡 Pendiente</span>`;
+  return `<span class="whitespace-nowrap inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200/80">❌ Sin Registro</span>`;
+}
+
+function renderTeacherGroups(rows) {
+  const head = document.getElementById('teacherGroupHead');
+  if (head) {
+    head.innerHTML = `<tr class="text-xs font-semibold uppercase tracking-wide text-slate-500 border-b border-slate-200 bg-slate-50/70">
+      ${thSort('panorama', 'docente', 'Docente', 'rerenderCumplimientoTables', 'py-3.5 pl-5 pr-3')}
+      ${thSort('panorama', 'pct', 'Avance', 'rerenderCumplimientoTables', 'py-3.5 px-3')}
+      ${thSort('panorama', 'done', 'Listos', 'rerenderCumplimientoTables', 'py-3.5 px-3 text-right')}
+      ${thSort('panorama', 'pend', 'Pendientes', 'rerenderCumplimientoTables', 'py-3.5 px-3 text-right')}
+      ${thSort('panorama', 'none', 'Sin Registro', 'rerenderCumplimientoTables', 'py-3.5 pl-3 pr-5 text-right')}
+    </tr>`;
+  }
+
+  const map = {};
+  rows.forEach((r) => {
+    if (!map[r.docente]) map[r.docente] = [];
+    map[r.docente].push(r);
+  });
+  const s = st.sort.panorama;
+  const groups = Object.entries(map).map(([doc, list]) => {
+    const done = list.filter((x) => x.estado === 'Completado').length;
+    const pend = list.filter((x) => x.estado === 'Pendiente').length;
+    const none = list.filter((x) => x.estado === 'Sin Registro').length;
+    const pct = list.length ? Math.round((done / list.length) * 100) : 0;
+    return { doc, list, done, pend, none, pct };
+  });
+  groups.sort((a, b) => compareValues(a[s.key === 'docente' ? 'doc' : s.key], b[s.key === 'docente' ? 'doc' : s.key], s.dir));
+
+  document.getElementById('teacherGroupBody').innerHTML = groups
+    .map(({ doc, list, done, pend, none, pct }) => {
+      const isOpen = !!st.expandedTeachers[doc];
+
+      const subRows = list
+        .map(
+          (c) => `
+          <tr class="bg-slate-50/70">
+            <td class="py-2.5 pl-14 pr-3 text-slate-600"><span class="font-semibold text-slate-800">${esc(c.codigo)}</span> · ${esc(c.curso)} (Sec. ${esc(c.seccion)})</td>
+            <td class="py-2.5 px-3">${statusBadge(c.estado)}</td>
+            <td class="py-2.5 px-3 text-right text-slate-400">Ciclo ${esc(c.ciclo || '-')}</td>
+            <td class="py-2.5 px-3 text-right" colspan="2">${
+              c.drive_file_url ? `<a href="${esc(c.drive_file_url)}" target="_blank" class="text-blue-700 font-semibold hover:underline">Drive ↗</a>` : '<span class="text-slate-400">—</span>'
+            }</td>
+          </tr>`
+        )
+        .join('');
+
+      return `
+        <tr class="hover:bg-blue-50/30 cursor-pointer" onclick="st.expandedTeachers['${esc(doc).replace(/'/g, "\\'")}']=!st.expandedTeachers['${esc(doc).replace(/'/g, "\\'")}'];renderTeacherGroups(getFilteredRows());">
+          <td class="py-3 pl-5 pr-3">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="text-slate-400 w-3">${isOpen ? '▾' : '▸'}</span>
+                <div class="w-8 h-8 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 font-bold text-[11px] flex items-center justify-center shrink-0">${initials(doc)}</div>
+                <div class="min-w-0"><div class="font-semibold text-slate-800 truncate">${esc(doc)}</div><div class="text-[11px] text-slate-400">${list.length} cursos</div></div>
+              </div>
+              <a href="index.html?docente=${encodeURIComponent(doc)}&semestre=${encodeURIComponent(semesterSel.value)}" onclick="event.stopPropagation()" class="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 text-[11px] font-semibold">Ver Portal ↗</a>
+            </div>
+          </td>
+          <td class="py-3 px-3"><div class="flex items-center gap-2"><div class="w-24 h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-teal-600 rounded-full" style="width:${pct}%"></div></div><span class="tabular-nums font-semibold">${pct}%</span></div></td>
+          <td class="py-3 px-3 text-right tabular-nums font-semibold text-emerald-700">${done}</td>
+          <td class="py-3 px-3 text-right tabular-nums font-semibold text-amber-700">${pend}</td>
+          <td class="py-3 pl-3 pr-5 text-right tabular-nums font-semibold text-rose-600">${none}</td>
+        </tr>
+        ${isOpen ? subRows : ''}`;
+    })
+    .join('');
+}
+
+function renderFlatTable(rows) {
+  const head = document.getElementById('flatTableHead');
+  if (head) {
+    head.innerHTML = `<tr class="text-xs font-semibold uppercase tracking-wide text-slate-500 border-b border-slate-200 bg-slate-50/70">
+      ${thSort('detalle', 'docente', 'Docente', 'rerenderCumplimientoTables', 'py-3.5 pl-5 pr-3')}
+      ${thSort('detalle', 'codigo', 'Código', 'rerenderCumplimientoTables', 'py-3.5 px-3')}
+      ${thSort('detalle', 'curso', 'Asignatura', 'rerenderCumplimientoTables', 'py-3.5 px-3')}
+      ${thSort('detalle', 'seccion', 'Sec.', 'rerenderCumplimientoTables', 'py-3.5 px-3 text-center')}
+      ${thSort('detalle', 'estado', 'Estado', 'rerenderCumplimientoTables', 'py-3.5 px-3')}
+      <th class="py-3.5 pl-3 pr-5 text-right">Archivo</th>
+    </tr>`;
+  }
+  const s = st.sort.detalle;
+  const sorted = [...rows].sort((a, b) => compareValues(a[s.key], b[s.key], s.dir));
+  document.getElementById('flatCountBadge').textContent = `${sorted.length} asignaciones`;
+  document.getElementById('flatTableBody').innerHTML = sorted
+    .map(
+      (r) => `
+      <tr class="hover:bg-slate-50/70">
+        <td class="py-3 pl-5 pr-3">
+          <div class="flex items-center gap-2.5">
+            ${avatarHtml(r.docente)}
+            <span class="font-medium text-slate-800">${esc(r.docente)}</span>
+          </div>
+        </td>
+        <td class="py-3 px-3 font-semibold text-blue-700 tabular-nums">${esc(r.codigo)}</td>
+        <td class="py-3 px-3 text-slate-700">${esc(r.curso)}</td>
+        <td class="py-3 px-3 text-center"><span class="px-2 py-0.5 rounded bg-slate-100 font-semibold">${esc(r.seccion)}</span></td>
+        <td class="py-3 px-3">${statusBadge(r.estado)}</td>
+        <td class="py-3 pl-3 pr-5 text-right">${r.drive_file_url ? `<a href="${esc(r.drive_file_url)}" target="_blank" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 font-semibold">Drive ↗</a>` : '—'}</td>
+      </tr>`
+    )
+    .join('');
+}
+
+function renderAuditLogs() {
+  const el = document.getElementById('auditLogList');
+  const q = (st.searchQuery || '').trim().toLowerCase();
+  const logs = q
+    ? st.auditLogs.filter((l) => `${l.id_unico} ${l.accion} ${l.docente_nombre || ''}`.toLowerCase().includes(q))
+    : st.auditLogs;
+  if (!logs.length) {
+    el.innerHTML = `<div class="p-8 text-center text-slate-500">Sin movimientos recientes registrados.</div>`;
+    return;
+  }
+  el.innerHTML = logs
+    .map(
+      (l) => `
+      <div class="px-5 py-3 flex items-center justify-between gap-4 hover:bg-slate-50">
+        <div>
+          <div class="font-semibold text-slate-800">${esc(l.id_unico)} · <span class="text-blue-700">${esc(l.accion)}</span></div>
+          <div class="text-[11px] text-slate-500">${esc(l.docente_nombre || '')}</div>
+        </div>
+        <div class="text-[11px] text-slate-400 tabular-nums">${new Date(l.created_at).toLocaleString()}</div>
+      </div>`
+    )
+    .join('');
+}
+
+// ---- Gestión de Usuarios y Contraseñas ----
+async function loadUsersAdmin() {
+  const res = await fetch('/api/admin/users').then((r) => r.json());
+  if (!res.success) return;
+  st.users = res.users || [];
+  document.getElementById('navUsersBadge').textContent = st.users.length;
+  renderUsersTable();
+}
+
+window.renderUsersTable = () => {
+  const head = document.getElementById('usersTableHead');
+  if (head) {
+    head.innerHTML = `<tr class="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
+      ${thSort('usuarios', 'nombre_completo', 'Nombre Completo', 'renderUsersTable', 'py-3 pl-5 pr-3')}
+      ${thSort('usuarios', 'usuario', 'Usuario', 'renderUsersTable', 'py-3 px-3')}
+      ${thSort('usuarios', 'correo_institucional', 'Correo Institucional', 'renderUsersTable', 'py-3 px-3')}
+      ${thSort('usuarios', 'telefono', 'Teléfono', 'renderUsersTable', 'py-3 px-3')}
+      ${thSort('usuarios', 'rol', 'Rol', 'renderUsersTable', 'py-3 px-3 text-center')}
+      ${thSort('usuarios', 'activo', 'Estado', 'renderUsersTable', 'py-3 px-3 text-center')}
+      <th class="py-3 pl-3 pr-5 text-right">Acción</th>
+    </tr>`;
+  }
+  const q = (st.searchQuery || document.getElementById('usersSearchInput')?.value || '').trim().toLowerCase();
+  const filtered = q
+    ? st.users.filter((u) => `${u.nombre_completo} ${u.usuario} ${u.correo_institucional} ${u.rol} ${u.activo ? 'activo' : 'inactivo'}`.toLowerCase().includes(q))
+    : st.users;
+  const s = st.sort.usuarios;
+  const list = [...filtered].sort((a, b) => compareValues(s.key === 'activo' ? (a.activo ? 1 : 0) : a[s.key], s.key === 'activo' ? (b.activo ? 1 : 0) : b[s.key], s.dir));
+  document.getElementById('usersTableBody').innerHTML = list
+    .map(
+      (u) => `
+      <tr class="hover:bg-slate-50/70">
+        <td class="py-3 pl-5 pr-3 min-w-[230px]">
+          <div class="flex items-center gap-3">
+            ${avatarHtml(u.nombre_completo)}
+            <div class="min-w-0">
+              <div class="font-semibold text-slate-800 leading-snug">${esc(u.nombre_completo)}</div>
+              <div class="text-[11px] text-slate-400 truncate max-w-[260px]">${esc(u.grado_academico || '')}</div>
+            </div>
+          </div>
+        </td>
+        <td class="py-3 px-3 font-medium text-blue-700 whitespace-nowrap text-xs">${esc(u.usuario || '')}</td>
+        <td class="py-3 px-3 text-slate-600 text-xs">${esc(u.correo_institucional || '—')}</td>
+        <td class="py-3 px-3 text-slate-600 tabular-nums whitespace-nowrap text-xs">${esc(u.telefono || '—')}</td>
+        <td class="py-3 px-3 text-center">
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${u.rol === 'admin' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-700'}">${u.rol === 'admin' ? 'Admin' : 'Docente'}</span>
+        </td>
+        <td class="py-3 px-3 text-center">
+          <div class="inline-flex flex-col items-center gap-1">
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${u.activo ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'}">${u.activo ? 'Activo' : 'Inactivo'}</span>
+            ${(u.must_change_password || u.has_pending_reset) ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">Cambio pendiente</span>' : ''}
+          </div>
+        </td>
+        <td class="py-3 pl-3 pr-5 text-right whitespace-nowrap text-xs">
+          <div class="inline-flex items-center gap-1.5">
+            ${u.rol !== 'admin' ? `<a href="index.html?docente=${encodeURIComponent(u.nombre_completo)}&semestre=${encodeURIComponent(semesterSel.value)}" class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-semibold">Portal ↗</a>` : ''}
+            ${u.activo ? `<button onclick="sendUserResetLink('${u.id}')" type="button" title="Generar y enviar enlace de restablecimiento" class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 hover:bg-amber-100 font-semibold">Restablecer</button>` : ''}
+            <button onclick="openUserModal('${u.id}')" type="button" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-semibold">Editar</button>
+          </div>
+        </td>
+      </tr>`
+    )
+    .join('');
+};
+
+window.openUserModal = (userId = null) => {
+  const u = userId ? st.users.find((x) => x.id === userId) : null;
+  document.getElementById('userModalTitle').textContent = u ? 'Editar Usuario' : 'Nuevo Usuario';
+  document.getElementById('u_id').value = u?.id || '';
+  document.getElementById('u_nombre').value = u?.nombre_completo || '';
+  document.getElementById('u_usuario').value = u?.usuario || '';
+  document.getElementById('u_rol').value = u?.rol || 'docente';
+  document.getElementById('u_grado').value = u?.grado_academico || '';
+  document.getElementById('u_correo').value = u?.correo_institucional || '';
+  document.getElementById('u_telefono').value = u?.telefono || '';
+  const pwInput = document.getElementById('u_password');
+  pwInput.value = '';
+  window.toggleAdminPassEye('u_password', document.getElementById('uPassToggleBtn'), false);
+  document.getElementById('uPassHint').textContent = u ? '(dejar vacío para mantener)' : '(requerida)';
+  document.getElementById('u_activo').checked = u ? !!u.activo : true;
+  document.getElementById('u_must_change').checked = u ? !!u.must_change_password : true;
+  document.getElementById('u_send_reset_chk').checked = false;
+  window.toggleUserResetMode();
+  document.getElementById('userModalError').textContent = '';
+
+  const m = document.getElementById('userModal');
+  m.classList.remove('hidden');
+  m.classList.add('flex');
+};
+
+window.toggleUserResetMode = () => {
+  const chk = document.getElementById('u_send_reset_chk');
+  const sendMode = !!chk?.checked;
+  const manualBox = document.getElementById('uManualPassBox');
+  const autoBox = document.getElementById('uResetAutoBox');
+  const saveBtn = document.getElementById('uSaveBtn');
+  const emailPreview = document.getElementById('uResetEmailPreview');
+  const correo = document.getElementById('u_correo')?.value.trim() || 'sin correo registrado';
+
+  if (emailPreview) emailPreview.textContent = correo;
+  if (manualBox) manualBox.classList.toggle('hidden', sendMode);
+  if (autoBox) autoBox.classList.toggle('hidden', !sendMode);
+  if (saveBtn) saveBtn.textContent = sendMode ? 'Guardar y Enviar Enlace' : 'Guardar Usuario';
+
+  if (sendMode) {
+    const pwInput = document.getElementById('u_password');
+    if (pwInput) pwInput.value = '';
+  }
+};
+
+document.getElementById('u_correo')?.addEventListener('input', () => {
+  const emailPreview = document.getElementById('uResetEmailPreview');
+  if (emailPreview) {
+    emailPreview.textContent = document.getElementById('u_correo').value.trim() || 'sin correo registrado';
+  }
+});
+
+const ADMIN_EYE_OPEN_SVG = `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/><circle cx="12" cy="12" r="3"/></svg>`;
+const ADMIN_EYE_OFF_SVG = `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18"/></svg>`;
+
+window.toggleAdminPassEye = (inputId, btn, forceShow = null) => {
+  const pw = document.getElementById(inputId);
+  if (!pw) return;
+  const show = forceShow !== null ? forceShow : pw.type === 'password';
+  pw.type = show ? 'text' : 'password';
+  if (btn) {
+    btn.innerHTML = show ? ADMIN_EYE_OFF_SVG : ADMIN_EYE_OPEN_SVG;
+    btn.title = show ? 'Ocultar contraseña' : 'Mostrar contraseña';
+  }
+};
+
+window.generateTempUserPassword = () => {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+  let suffix = '';
+  for (let i = 0; i < 6; i++) suffix += chars[Math.floor(Math.random() * chars.length)];
+  const temp = `Epis#${suffix}`;
+  const pw = document.getElementById('u_password');
+  pw.value = temp;
+  window.toggleAdminPassEye('u_password', document.getElementById('uPassToggleBtn'), true);
+  document.getElementById('u_must_change').checked = true;
+};
+
+async function showResetResultDialog(json) {
+  let statusBanner = '';
+  if (json.emailChannel === 'gmail_apps_script') {
+    statusBanner = `<div class="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-emerald-800 font-semibold">✅ Correo enviado por Google Apps Script a ${esc(json.toEmail)}</div>`;
+  } else if (json.emailChannel === 'mailpit_local') {
+    const extraWarn = json.warning
+      ? `<div class="mt-1.5 pt-1.5 border-t border-amber-200/80 text-[11px] text-rose-700 font-medium">⚠️ Apps Script: ${esc(json.warning)}</div>`
+      : '';
+    statusBanner = `<div class="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-amber-900 text-[11px]">📬 Enlace generado y guardado en Mailpit local (<code>${esc(json.toEmail)}</code>).${json.gasNeedsUpdate ? ' Para enviar a correos reales, actualiza <b>Código_DriveOnly.gs</b>.' : ''}${extraWarn}</div>`;
+  } else {
+    statusBanner = `<div class="rounded-xl bg-slate-100 border border-slate-200 px-3 py-2 text-slate-700 text-[11px]">🔗 Enlace generado. ${esc(json.warning || 'Compártelo directamente con el docente.')}</div>`;
+  }
+
+  await Swal.fire({
+    icon: 'success',
+    title: 'Enlace de restablecimiento listo',
+    html: `<div class="text-left text-xs space-y-3">
+      ${statusBanner}
+      <div>
+        <label class="block font-semibold text-slate-600 mb-1">Enlace directo (1 solo uso · 48 h):</label>
+        <div class="flex gap-1.5">
+          <input id="swalResetUrlInput" type="text" readonly value="${esc(json.resetUrl)}" class="w-full px-2.5 py-2 rounded-xl border border-slate-300 bg-slate-50 text-[11px] font-mono text-slate-800" />
+          <button id="swalCopyResetBtn" type="button" class="shrink-0 px-3 py-2 rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700">Copiar</button>
+        </div>
+        <div id="swalCopyResetOk" class="text-[11px] text-emerald-700 font-semibold mt-1 hidden">✓ Enlace copiado al portapapeles</div>
+      </div>
+    </div>`,
+    confirmButtonText: 'Listo',
+    didOpen: () => {
+      const input = document.getElementById('swalResetUrlInput');
+      const btn = document.getElementById('swalCopyResetBtn');
+      const ok = document.getElementById('swalCopyResetOk');
+      btn?.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(json.resetUrl);
+        } catch {
+          input?.select();
+          document.execCommand('copy');
+        }
+        ok?.classList.remove('hidden');
+      });
+    }
+  });
+}
+
+window.sendUserResetLink = async (userIdParam = null) => {
+  const userId = userIdParam || document.getElementById('u_id').value;
+  if (!userId) return;
+  const u = st.users.find((x) => x.id === userId);
+  const emailLabel = u?.correo_institucional || u?.correo_alternativo || 'Sin correo registrado';
+
+  const ask = await Swal.fire({
+    icon: 'question',
+    title: 'Enviar restablecimiento de contraseña',
+    html: `<div class="text-left text-xs text-slate-600 space-y-2">
+      <p>Se generará un enlace único (válido por 48 h) para <strong>${esc(u?.nombre_completo || 'este usuario')}</strong>.</p>
+      <p>Correo destino: <strong class="text-slate-800">${esc(emailLabel)}</strong></p>
+      <p>Al abrir el enlace, el sistema le pedirá crear su nueva contraseña de inmediato.</p>
+    </div>`,
+    showCancelButton: true,
+    confirmButtonText: 'Generar y Enviar',
+    cancelButtonText: 'Cancelar'
+  });
+  if (!ask.isConfirmed) return;
+
+  try {
+    const res = await fetch('/api/admin/users/send-reset', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ userId })
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json.message || 'No se pudo generar el enlace.');
+
+    await loadUsersAdmin();
+    await showResetResultDialog(json);
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'Error', text: err.message });
+  }
+};
+
+window.closeUserModal = () => {
+  const m = document.getElementById('userModal');
+  m.classList.add('hidden');
+  m.classList.remove('flex');
+};
+
+window.saveUserModal = async () => {
+  const errEl = document.getElementById('userModalError');
+  const saveBtn = document.getElementById('uSaveBtn');
+  errEl.textContent = '';
+
+  const sendReset = !!document.getElementById('u_send_reset_chk')?.checked;
+  const isNew = !document.getElementById('u_id').value;
+  const activo = document.getElementById('u_activo').checked;
+
+  if (sendReset && !activo) {
+    errEl.textContent = 'Activa el usuario antes de enviar un enlace de restablecimiento.';
+    return;
+  }
+
+  const manualPassword = document.getElementById('u_password').value;
+  const body = {
+    id: document.getElementById('u_id').value || null,
+    nombre_completo: document.getElementById('u_nombre').value.trim(),
+    usuario: document.getElementById('u_usuario').value.trim(),
+    rol: document.getElementById('u_rol').value,
+    grado_academico: document.getElementById('u_grado').value.trim(),
+    correo_institucional: document.getElementById('u_correo').value.trim(),
+    telefono: document.getElementById('u_telefono').value.trim(),
+    password: sendReset ? (isNew ? `Tmp#${Math.random().toString(36).slice(2)}A9!` : '') : manualPassword,
+    activo,
+    must_change_password: sendReset ? true : document.getElementById('u_must_change').checked
+  };
+
+  if (saveBtn) {
+    saveBtn.disabled = true;
+    saveBtn.textContent = sendReset ? 'Enviando enlace...' : 'Guardando...';
+  }
+
+  try {
+    const res = await fetch('/api/admin/users', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json.message);
+
+    let resetJson = null;
+    if (sendReset && json.user?.id) {
+      const rRes = await fetch('/api/admin/users/send-reset', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: json.user.id, sendEmail: true })
+      });
+      resetJson = await rRes.json();
+      if (!rRes.ok || !resetJson.success) throw new Error(resetJson.message || 'Usuario guardado, pero falló el envío del enlace.');
+    }
+
+    closeUserModal();
+    await Promise.all([loadUsersAdmin(), loadCargaAdmin(), loadAllData(), loadDetailedAuditData()]);
+
+    if (resetJson) {
+      await showResetResultDialog(resetJson);
+    } else {
+      Swal.fire({ icon: 'success', title: 'Usuario guardado', timer: 1400, showConfirmButton: false });
+    }
+  } catch (err) {
+    errEl.textContent = err.message;
+  } finally {
+    if (saveBtn) {
+      saveBtn.disabled = false;
+      saveBtn.textContent = sendReset ? 'Guardar y Enviar Enlace' : 'Guardar Usuario';
+    }
+  }
+};
+
+function cleanPhoneExport(v) {
+  const s = String(v ?? '').trim();
+  if (/^\d+(\.\d+)?[eE][+-]?\d+$/.test(s)) {
+    const n = Number(s);
+    return Number.isFinite(n) ? String(Math.round(n)) : s;
+  }
+  return s;
+}
+
+window.downloadUsersCsv = () => {
+  const hdr = 'id;usuario;nombre_completo;grado_academico;correo_institucional;telefono;rol;activo;password';
+  const rows = (st.users || []).map((u) =>
+    [
+      u.id || '',
+      u.usuario || '',
+      u.nombre_completo || '',
+      u.grado_academico || '',
+      u.correo_institucional || '',
+      cleanPhoneExport(u.telefono),
+      u.rol || 'docente',
+      u.activo === false ? 'false' : 'true',
+      ''
+    ]
+      .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+      .join(';')
+  );
+  const blob = new Blob(['\uFEFF' + [hdr, ...rows].join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'docentes_y_usuarios_epis.csv';
+  a.click();
+};
+
+let pendingUserImportRows = [];
+window.triggerImportUsersFile = () => {
+  const input = document.getElementById('usersImportFile');
+  if (!input) return;
+  input.value = '';
+  input.click();
+};
+
+document.getElementById('usersImportFile')?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    let rawObjects = [];
+    if (file.name.toLowerCase().endsWith('.csv')) {
+      rawObjects = parseCsvText(await file.text());
+    } else if (typeof XLSX !== 'undefined') {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      rawObjects = XLSX.utils.sheet_to_json(ws, { defval: '' }).map((r) => {
+        const low = {};
+        Object.keys(r).forEach((k) => { low[String(k).toLowerCase().trim()] = String(r[k] ?? '').trim(); });
+        return low;
+      });
+    } else {
+      throw new Error('Usa un archivo .csv (o revisa la conexión para leer .xlsx).');
+    }
+
+    pendingUserImportRows = rawObjects
+      .map((r, i) => {
+        const id = String(r.id || '').trim();
+        const usuario = String(r.usuario || '').trim();
+        const nombre = String(r.nombre_completo || r.nombre || r.docente || '').trim();
+        const correo = String(r.correo_institucional || r.correo || '').trim();
+        const matched =
+          (id && st.users.find((u) => String(u.id) === id)) ||
+          (usuario && st.users.find((u) => normDocKey(u.usuario) === normDocKey(usuario))) ||
+          (correo && st.users.find((u) => normDocKey(u.correo_institucional) === normDocKey(correo))) ||
+          (nombre && st.users.find((u) => normDocKey(u.nombre_completo) === normDocKey(nombre)));
+        const actRaw = String(r.activo ?? 'true').trim().toLowerCase();
+        const activo = !['false', '0', 'no', 'inactivo'].includes(actRaw);
+        return {
+          rowNum: i + 2,
+          included: true,
+          matchedId: matched?.id || '',
+          id: matched?.id || id,
+          usuario: usuario || matched?.usuario || '',
+          nombre_completo: nombre,
+          grado_academico: String(r.grado_academico || r.grado || matched?.grado_academico || '').trim(),
+          correo_institucional: correo || matched?.correo_institucional || '',
+          telefono: cleanPhoneExport(r.telefono ?? matched?.telefono ?? ''),
+          rol: String(r.rol || matched?.rol || 'docente').trim().toLowerCase() === 'admin' ? 'admin' : 'docente',
+          activo,
+          password: String(r.password || r.clave || '').trim()
+        };
+      })
+      .filter((r) => r.nombre_completo);
+
+    if (!pendingUserImportRows.length) {
+      Swal.fire({ icon: 'warning', title: 'Archivo vacío', text: 'No se encontraron filas con columna nombre_completo.' });
+      return;
+    }
+
+    document.getElementById('importUsersSubtitle').textContent = `${file.name} · ${pendingUserImportRows.length} fila(s) detectadas`;
+    const sEl = document.getElementById('importUsersSearch');
+    if (sEl) sEl.value = '';
+    renderUsersImportPreview();
+    const modal = document.getElementById('importUsersModal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'Error al leer archivo', text: err.message });
+  }
+});
+
+window.toggleAllUsersPreview = (checked) => {
+  pendingUserImportRows.forEach((r) => { r.included = !!checked; });
+  renderUsersImportPreview();
+};
+
+window.renderUsersImportPreview = () => {
+  const tbody = document.getElementById('importUsersPreviewBody');
+  const stats = document.getElementById('importUsersStats');
+  if (!tbody) return;
+  const q = (document.getElementById('importUsersSearch')?.value || '').trim().toLowerCase();
+  const sel = pendingUserImportRows.filter((r) => r.included);
+  const upCnt = sel.filter((r) => r.matchedId).length;
+  const newCnt = sel.filter((r) => !r.matchedId).length;
+  if (stats) {
+    stats.innerHTML = `
+      <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 font-bold tabular-nums">${upCnt} actualizar</span>
+      <span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold tabular-nums">${newCnt} nuevos</span>`;
+  }
+  const allChk = document.getElementById('importUsersSelectAll');
+  if (allChk) allChk.checked = pendingUserImportRows.length > 0 && sel.length === pendingUserImportRows.length;
+
+  tbody.innerHTML = pendingUserImportRows
+    .map((r, idx) => ({ r, idx }))
+    .filter(({ r }) => !q || `${r.nombre_completo} ${r.usuario} ${r.correo_institucional}`.toLowerCase().includes(q))
+    .map(({ r, idx }) => {
+      const actionBadge = r.matchedId
+        ? `<span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 font-semibold">Actualizar</span>`
+        : `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">Nuevo</span>`;
+      return `
+        <tr class="${!r.included ? 'opacity-45 bg-slate-50' : 'bg-white'}">
+          <td class="py-2 px-3 text-center"><input type="checkbox" ${r.included ? 'checked' : ''} onchange="pendingUserImportRows[${idx}].included=this.checked;renderUsersImportPreview();" class="w-4 h-4 accent-blue-700 cursor-pointer" /></td>
+          <td class="py-2 px-3 whitespace-nowrap">${actionBadge}</td>
+          <td class="py-2 px-3 font-semibold text-slate-800">${esc(r.nombre_completo)}</td>
+          <td class="py-2 px-3 text-blue-700">${esc(r.usuario || '(automático)')}</td>
+          <td class="py-2 px-3 text-slate-600">${esc(r.correo_institucional || '—')}</td>
+          <td class="py-2 px-3 text-slate-600 tabular-nums">${esc(r.telefono || '—')}</td>
+          <td class="py-2 px-3 text-center">${r.activo ? '<span class="text-emerald-700 font-semibold">Activo</span>' : '<span class="text-rose-600 font-semibold">Inactivo</span>'}</td>
+        </tr>`;
+    })
+    .join('');
+};
+
+window.closeImportUsersModal = () => {
+  const modal = document.getElementById('importUsersModal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+};
+
+window.confirmImportUsers = async () => {
+  const btn = document.getElementById('confirmImportUsersBtn');
+  const rowsToSave = pendingUserImportRows.filter((r) => r.included);
+  if (!rowsToSave.length) {
+    Swal.fire({ icon: 'info', title: 'Sin filas seleccionadas', text: 'Marca al menos un usuario para guardar.' });
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = 'Guardando...';
+  try {
+    const defaultPassword = document.getElementById('importUsersDefaultPass')?.value?.trim() || '';
+    const res = await fetch('/api/admin/users/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rows: rowsToSave, defaultPassword })
+    }).then((r) => r.json());
+    if (!res.success) throw new Error(res.message || 'No se pudo importar.');
+    closeImportUsersModal();
+    const warnHtml = res.skipped?.length
+      ? `<div class="mt-2 text-left text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5 max-h-36 overflow-y-auto">${res.skipped.map((s) => `<div>• ${esc(s)}</div>`).join('')}</div>`
+      : '';
+    await Swal.fire({
+      icon: 'success',
+      title: 'Docentes actualizados',
+      html: `<div>Nuevos: <strong>${res.created}</strong> · Actualizados sin perder registros: <strong>${res.updated}</strong>.</div>${warnHtml}`
+    });
+    await Promise.all([loadUsersAdmin(), loadCargaAdmin(), loadAllData(), loadDetailedAuditData()]);
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'Error al importar', text: err.message });
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Confirmar y guardar';
+  }
+};
+
+// ---- Carga Académica y Generación Drive ----
+window.loadCargaAdmin = async () => {
+  const semSel = document.getElementById('cargaSemestreSelect');
+  const currentSem = semSel.value || semesterSel.value || st.defaultSemestre || '2026-2';
+  const res = await fetch(`/api/admin/carga?semestre=${encodeURIComponent(currentSem)}`).then((r) => r.json());
+  if (!res.success) return;
+  st.cargaData = res;
+  if (res.defaultSemestre) st.defaultSemestre = res.defaultSemestre;
+  const defSem = st.defaultSemestre || '2026-2';
+
+  semSel.innerHTML = res.semestres
+    .map((s) => `<option value="${esc(s.codigo)}">${esc(s.codigo)} — ${esc(s.nombre)}${s.codigo === defSem ? ' (Por defecto)' : ''}</option>`)
+    .join('');
+  semSel.value = res.semestres.some((s) => s.codigo === currentSem) ? currentSem : res.semestres[0]?.codigo;
+
+  const defBtn = document.getElementById('setDefaultSemBtn');
+  if (defBtn) {
+    const isDef = semSel.value === defSem;
+    defBtn.disabled = isDef;
+    defBtn.textContent = isDef ? '✓ Predeterminado actual' : '★ Usar por defecto';
+    defBtn.className = isDef
+      ? 'px-3.5 py-2 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold cursor-default'
+      : 'px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold transition-colors cursor-pointer';
+  }
+
+  // Sincronizar también el selector principal de reportes con nuevos semestres creados
+  const oldMainSem = semesterSel.value;
+  semesterSel.innerHTML = res.semestres
+    .map((s) => `<option value="${esc(s.codigo)}">Semestre ${esc(s.codigo)}${s.codigo === defSem ? ' ★' : ''}</option>`)
+    .join('');
+  if (res.semestres.some((s) => s.codigo === oldMainSem)) semesterSel.value = oldMainSem;
+
+  document.getElementById('cargaCursoSelect').innerHTML = res.cursos
+    .map((c) => `<option value="${esc(c.codigo)}">${esc(c.codigo)} · ${esc(c.nombre)} (${esc(c.ciclo)})</option>`)
+    .join('');
+
+  const docsOnly = res.users.filter((u) => u.rol === 'docente' || u.nombre_completo !== 'ADMINISTRADOR EPIS');
+  document.getElementById('cargaDocenteSelect').innerHTML = docsOnly
+    .map((u) => `<option value="${esc(u.id)}">${esc(u.nombre_completo)}</option>`)
+    .join('');
+
+  const assignedDocs = [...new Set(res.carga.map((x) => x.docente_nombre))].sort((a, b) => a.localeCompare(b));
+  document.getElementById('driveTargetTeacherSelect').innerHTML =
+    `<option value="">-- Todos los docentes del semestre (${res.carga.length} cursos) --</option>` +
+    assignedDocs.map((d) => `<option value="${esc(d)}">${esc(d)}</option>`).join('');
+
+  const cloneSel = document.getElementById('cloneSourceSemSelect');
+  if (cloneSel) {
+    const others = res.semestres.filter((s) => s.codigo !== semSel.value);
+    cloneSel.innerHTML = others.length
+      ? others.map((s) => `<option value="${esc(s.codigo)}">Desde ${esc(s.codigo)}</option>`).join('')
+      : `<option value="">Sin otro semestre</option>`;
+  }
+
+  const navCarga = document.getElementById('navCargaBadge');
+  if (navCarga) navCarga.textContent = res.carga.length;
+
+  const missingFolders = res.carga.filter((x) => !res.folderMap?.[x.id_unico]).length;
+  const step3Sum = document.getElementById('cargaStep3Summary');
+  if (step3Sum) {
+    step3Sum.textContent = `${res.carga.length} cursos · ${missingFolders} sin carpetas`;
+    step3Sum.className = missingFolders === 0 && res.carga.length > 0
+      ? 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums'
+      : 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 tabular-nums';
+  }
+
+  renderCargaTable();
+};
+
+window.renderCargaTable = () => {
+  const head = document.getElementById('cargaTableHead');
+  if (head) {
+    head.innerHTML = `<tr>
+      ${thSort('carga', 'codigo_curso', 'Código / Asignatura', 'renderCargaTable', 'py-3 pl-5 pr-3')}
+      ${thSort('carga', 'seccion', 'Sec.', 'renderCargaTable', 'py-3 px-3 text-center')}
+      ${thSort('carga', 'docente_nombre', 'Docente Asignado', 'renderCargaTable', 'py-3 px-3')}
+      ${thSort('carga', 'carpetas', 'Carpetas Drive', 'renderCargaTable', 'py-3 px-3 text-center')}
+      <th class="py-3 pl-3 pr-5 text-right">Acciones</th>
+    </tr>`;
+  }
+  const q = (st.searchQuery || document.getElementById('cargaSearchInput')?.value || '').trim().toLowerCase();
+  const filtered = q
+    ? st.cargaData.carga.filter((x) => `${x.codigo_curso} ${x.nombre_curso} ${x.docente_nombre} ${x.seccion}`.toLowerCase().includes(q))
+    : st.cargaData.carga;
+  const s = st.sort.carga;
+  const list = [...filtered].sort((a, b) => {
+    if (s.key === 'carpetas') {
+      const av = st.cargaData.folderMap?.[a.id_unico] ? 1 : 0;
+      const bv = st.cargaData.folderMap?.[b.id_unico] ? 1 : 0;
+      return compareValues(av, bv, s.dir);
+    }
+    return compareValues(a[s.key], b[s.key], s.dir);
+  });
+  document.getElementById('cargaCountLabel').textContent = `${list.length} secciones`;
+
+  document.getElementById('cargaTableBody').innerHTML = list
+    .map((x) => {
+      const f = st.cargaData.folderMap?.[x.id_unico];
+      const fBadge = f
+        ? `<a href="${esc(f.drive_course_folder_url || '#')}" target="_blank" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">Creadas (${esc(f.estado_informe)}) ↗</a>`
+        : `<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-500">Sin carpetas</span>`;
+
+      return `
+        <tr class="hover:bg-slate-50/70">
+          <td class="py-2.5 pl-5 pr-3"><span class="font-bold text-blue-700 tabular-nums">${esc(x.codigo_curso)}</span> · ${esc(x.nombre_curso)}</td>
+          <td class="py-2.5 px-3 text-center"><span class="px-2 py-0.5 rounded bg-slate-100 font-semibold">${esc(x.seccion)}</span></td>
+          <td class="py-2.5 px-3">
+            <div class="flex items-center gap-2.5">
+              ${avatarHtml(x.docente_nombre)}
+              <span class="font-medium text-slate-700">${esc(x.docente_nombre)}</span>
+            </div>
+          </td>
+          <td class="py-2.5 px-3 text-center">${fBadge}</td>
+          <td class="py-2.5 pl-3 pr-5 text-right space-x-1 whitespace-nowrap">
+            <button onclick="reassignCargaRow('${esc(x.codigo_curso)}','${esc(x.nombre_curso).replace(/'/g, "\\'")}','${esc(x.seccion)}','${esc(x.docente_id)}')" type="button" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 font-semibold">Reasignar</button>
+            <button onclick="generateSingleCourseFolder('${esc(x.id_unico)}')" type="button" class="px-2.5 py-1 rounded-lg bg-teal-50 text-teal-700 border border-teal-200 hover:bg-teal-100 font-semibold">Drive</button>
+            <button onclick="deleteCargaAssignment('${x.id}')" type="button" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 font-semibold">Quitar</button>
+          </td>
+        </tr>`;
+    })
+    .join('');
+};
+
+window.saveCargaAssignment = async () => {
+  const res = await fetch('/api/admin/carga', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      semestre: document.getElementById('cargaSemestreSelect').value,
+      codigo_curso: document.getElementById('cargaCursoSelect').value,
+      seccion: document.getElementById('cargaSeccionSelect').value,
+      docente_id: document.getElementById('cargaDocenteSelect').value
+    })
+  }).then((r) => r.json());
+  if (!res.success) {
+    Swal.fire({ icon: 'error', title: 'No se pudo guardar', text: res.message || 'Error al guardar asignación.' });
+    return;
+  }
+  await loadCargaAdmin();
+};
+
+window.deleteCargaAssignment = async (id) => {
+  const conf = await Swal.fire({
+    icon: 'warning',
+    title: '¿Quitar asignación?',
+    text: 'Se retirará este curso de la carga académica del semestre seleccionado.',
+    showCancelButton: true,
+    confirmButtonText: 'Sí, quitar',
+    cancelButtonText: 'Cancelar',
+    confirmButtonColor: '#DC2626'
+  });
+  if (!conf.isConfirmed) return;
+  await fetch(`/api/admin/carga?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+  await loadCargaAdmin();
+};
+
+window.triggerGenerateFolders = async () => {
+  const btn = document.getElementById('generateDriveFoldersBtn');
+  const out = document.getElementById('generateFoldersResult');
+  btn.disabled = true;
+  btn.textContent = 'Generando...';
+  out.textContent = 'Creando/verificando estructura de 45 carpetas...';
+  try {
+    const res = await fetch('/api/admin/generate-folders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        semestre: document.getElementById('cargaSemestreSelect').value,
+        teacherName: document.getElementById('driveTargetTeacherSelect').value || null
+      })
+    }).then((r) => r.json());
+    if (!res.success) throw new Error(res.message);
+    out.innerHTML = `<span class="text-emerald-700 font-semibold">✅ Procesados ${res.total} cursos: ${res.created} nuevos, ${res.updated} actualizados${res.errors?.length ? `, ${res.errors.length} errores` : ''}.</span>`;
+    await loadCargaAdmin();
+  } catch (err) {
+    out.innerHTML = `<span class="text-rose-600 font-semibold">${esc(err.message)}</span>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Generar Carpetas Drive';
+  }
+};
+
+window.generateSingleCourseFolder = async (idUnico) => {
+  const out = document.getElementById('generateFoldersResult');
+  out.textContent = `Sincronizando ${idUnico}...`;
+  const res = await fetch('/api/admin/generate-folders', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ semestre: document.getElementById('cargaSemestreSelect').value, idUnico })
+  }).then((r) => r.json());
+  if (res.success) {
+    out.innerHTML = `<span class="text-emerald-700 font-semibold">✅ Carpetas listas para ${esc(idUnico)}.</span>`;
+    await loadCargaAdmin();
+  } else {
+    out.innerHTML = `<span class="text-rose-600">${esc(res.message)}</span>`;
+  }
+};
+
+window.openSemesterCourseModal = (mode) => {
+  st.metaModalMode = mode;
+  document.getElementById('metaModalTitle').textContent = mode === 'semestre' ? 'Nuevo Semestre' : 'Nuevo Curso';
+  document.getElementById('metaSemestreFields').classList.toggle('hidden', mode !== 'semestre');
+  document.getElementById('metaCursoFields').classList.toggle('hidden', mode !== 'curso');
+  const m = document.getElementById('metaModal');
+  m.classList.remove('hidden');
+  m.classList.add('flex');
+};
+
+window.closeMetaModal = () => {
+  const m = document.getElementById('metaModal');
+  m.classList.add('hidden');
+  m.classList.remove('flex');
+};
+
+window.saveMetaModal = async () => {
+  if (st.metaModalMode === 'semestre') {
+    const res = await fetch('/api/admin/semestres', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        codigo: document.getElementById('ms_codigo').value.trim(),
+        nombre: document.getElementById('ms_nombre').value.trim()
+      })
+    }).then((r) => r.json());
+    if (!res.success) {
+      Swal.fire({ icon: 'error', title: 'Error al crear semestre', text: res.message || 'Verifica los datos ingresados.' });
+      return;
+    }
+    const createdCode = res.semestre?.codigo || document.getElementById('ms_codigo').value.trim();
+    closeMetaModal();
+    const semSel = document.getElementById('cargaSemestreSelect');
+    if (semSel && createdCode) {
+      const opt = document.createElement('option');
+      opt.value = createdCode;
+      opt.textContent = createdCode;
+      semSel.appendChild(opt);
+      semSel.value = createdCode;
+    }
+    await loadCargaAdmin();
+    return;
+  } else {
+    const res = await fetch('/api/admin/cursos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        codigo: document.getElementById('mc_codigo').value.trim(),
+        ciclo: document.getElementById('mc_ciclo').value.trim(),
+        nombre: document.getElementById('mc_nombre').value.trim(),
+        horas: document.getElementById('mc_horas').value,
+        creditos: document.getElementById('mc_creditos').value,
+        tipo: document.getElementById('mc_tipo').value,
+        area_academica: document.getElementById('mc_area').value
+      })
+    }).then((r) => r.json());
+    if (!res.success) {
+      Swal.fire({ icon: 'error', title: 'Error al crear curso', text: res.message || 'Verifica los datos ingresados.' });
+      return;
+    }
+  }
+  closeMetaModal();
+  await loadCargaAdmin();
+};
+
+window.reassignCargaRow = async (codigoCurso, nombreCurso, seccion, currentDocenteId) => {
+  const docs = (st.cargaData.users || []).filter((u) => u.rol === 'docente' || u.nombre_completo !== 'ADMINISTRADOR EPIS');
+  const inputOptions = {};
+  docs.forEach((d) => {
+    inputOptions[d.id] = d.nombre_completo;
+  });
+
+  const { value: newDocId } = await Swal.fire({
+    title: `Reasignar ${codigoCurso} (${seccion})`,
+    text: nombreCurso,
+    input: 'select',
+    inputOptions,
+    inputValue: currentDocenteId || '',
+    showCancelButton: true,
+    confirmButtonText: 'Guardar cambio',
+    cancelButtonText: 'Cancelar'
+  });
+  if (!newDocId) return;
+
+  const res = await fetch('/api/admin/carga', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      semestre: document.getElementById('cargaSemestreSelect').value,
+      codigo_curso: codigoCurso,
+      seccion,
+      docente_id: newDocId
+    })
+  }).then((r) => r.json());
+  if (!res.success) {
+    Swal.fire({ icon: 'error', title: 'Error al reasignar', text: res.message || 'No se pudo actualizar.' });
+    return;
+  }
+  await loadCargaAdmin();
+};
+
+let activeFullscreenCard = null;
+window.toggleCardFullscreen = (cardId, btnId, wrapId, normalWrapCls, forceState = null) => {
+  const card = document.getElementById(cardId);
+  const btn = document.getElementById(btnId);
+  const wrap = document.getElementById(wrapId);
+  const bd = document.getElementById('adminFullscreenBackdrop');
+  if (!card || !wrap || !bd) return;
+
+  const isCurrentlyOpen = activeFullscreenCard && activeFullscreenCard.cardId === cardId;
+  const openNext = forceState !== null ? !!forceState : !isCurrentlyOpen;
+
+  if (isCurrentlyOpen && !openNext) {
+    bd.classList.add('hidden');
+    card.className = activeFullscreenCard.normalCardCls;
+    wrap.className = normalWrapCls;
+    if (btn) btn.textContent = '⤢ Ampliar';
+    activeFullscreenCard = null;
+    return;
+  }
+
+  if (activeFullscreenCard && activeFullscreenCard.cardId !== cardId) {
+    closeAnyFullscreenCard();
+  }
+
+  if (openNext) {
+    const normalCardCls = card.dataset.normalCls || card.className;
+    card.dataset.normalCls = normalCardCls;
+    activeFullscreenCard = { cardId, btnId, wrapId, normalCardCls, normalWrapCls };
+    bd.classList.remove('hidden');
+    card.className = 'fixed inset-3 sm:inset-6 z-[70] bg-white rounded-3xl border border-slate-200 shadow-2xl p-5 flex flex-col gap-3 overflow-hidden';
+    wrap.className = 'flex-1 min-h-0 overflow-auto rounded-xl border border-slate-200/80';
+    if (btn) btn.textContent = '⤡ Reducir';
+  }
+};
+
+window.closeAnyFullscreenCard = () => {
+  if (!activeFullscreenCard) return;
+  const { cardId, btnId, wrapId, normalWrapCls } = activeFullscreenCard;
+  toggleCardFullscreen(cardId, btnId, wrapId, normalWrapCls, false);
+};
+
+window.toggleStep2Fullscreen = (forceState = null) => {
+  const card = document.getElementById('step2Card');
+  const bd = document.getElementById('adminFullscreenBackdrop');
+  const box = document.getElementById('step2TableBox');
+  const wrap = document.getElementById('step2TableWrap');
+  const btn = document.getElementById('step2ExpandBtn');
+  if (!card || !bd || !box || !wrap) return;
+
+  const isOpen = activeFullscreenCard && activeFullscreenCard.cardId === 'step2Card';
+  const openNext = forceState !== null ? !!forceState : !isOpen;
+  if (!isOpen && activeFullscreenCard) closeAnyFullscreenCard();
+
+  if (openNext) {
+    activeFullscreenCard = { cardId: 'step2Card', customClose: () => toggleStep2Fullscreen(false) };
+    bd.classList.remove('hidden');
+    card.className = 'fixed inset-3 sm:inset-6 z-[70] bg-white rounded-3xl border border-slate-200 shadow-2xl p-6 flex flex-col gap-4 overflow-hidden';
+    box.className = 'flex-1 min-h-0 rounded-xl border border-slate-200/80 overflow-hidden flex flex-col';
+    wrap.className = 'flex-1 overflow-auto';
+    if (btn) btn.textContent = '⤡ Reducir';
+  } else {
+    bd.classList.add('hidden');
+    card.className = 'bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4';
+    box.className = 'rounded-xl border border-slate-200/80 overflow-hidden';
+    wrap.className = 'overflow-x-auto max-h-[48vh]';
+    if (btn) btn.textContent = '⤢ Ampliar';
+    if (activeFullscreenCard?.cardId === 'step2Card') activeFullscreenCard = null;
+  }
+};
+
+const _origCloseAnyFullscreen = window.closeAnyFullscreenCard;
+window.closeAnyFullscreenCard = () => {
+  if (!activeFullscreenCard) return;
+  if (typeof activeFullscreenCard.customClose === 'function') {
+    activeFullscreenCard.customClose();
+    return;
+  }
+  _origCloseAnyFullscreen();
+};
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && activeFullscreenCard) window.closeAnyFullscreenCard();
+});
+
+function normDocKey(s) {
+  return String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+function matchDocByRef(ref) {
+  const key = normDocKey(ref);
+  if (!key) return null;
+  const docs = (st.cargaData.users || []).filter((u) => u.rol === 'docente' || u.nombre_completo !== 'ADMINISTRADOR EPIS');
+  return docs.find((d) => normDocKey(d.usuario) === key || normDocKey(d.correo_institucional) === key || normDocKey(d.nombre_completo) === key) || null;
+}
+
+window.toggleAllBulkPreview = (checked) => {
+  pendingImportRows.forEach((r) => { r.included = !!checked; });
+  renderBulkCargaPreview();
+};
+
+window.renderBulkCargaPreview = () => {
+  const tbody = document.getElementById('importCargaPreviewBody');
+  const statsEl = document.getElementById('importCargaStats');
+  if (!tbody) return;
+  const q = (document.getElementById('importPreviewSearch')?.value || '').trim().toLowerCase();
+  const docs = (st.cargaData.users || []).filter((u) => u.rol === 'docente' || u.nombre_completo !== 'ADMINISTRADOR EPIS');
+
+  const selectedCount = pendingImportRows.filter((r) => r.included).length;
+  const missingDocCount = pendingImportRows.filter((r) => r.included && !r.docente_id).length;
+  if (statsEl) {
+    statsEl.innerHTML = `
+      <span class="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 font-bold tabular-nums">${selectedCount} de ${pendingImportRows.length} seleccionados</span>
+      ${missingDocCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 font-bold">${missingDocCount} sin docente asignado</span>` : ''}`;
+  }
+
+  const selAllChk = document.getElementById('importSelectAllChk');
+  if (selAllChk) selAllChk.checked = pendingImportRows.length > 0 && selectedCount === pendingImportRows.length;
+
+  tbody.innerHTML = pendingImportRows
+    .map((r, idx) => ({ r, idx }))
+    .filter(({ r }) => !q || `${r.codigo_curso} ${r.nombre_curso} ${r.docente_ref}`.toLowerCase().includes(q))
+    .map(({ r, idx }) => {
+      const noDoc = r.included && !r.docente_id;
+      const docOptions =
+        `<option value="">-- Elegir docente --</option>` +
+        docs.map((d) => `<option value="${esc(d.id)}" ${String(d.id) === String(r.docente_id || '') ? 'selected' : ''}>${esc(d.nombre_completo)}</option>`).join('');
+      const secOptions = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
+        .map((sec) => `<option value="${sec}" ${sec === r.seccion ? 'selected' : ''}>${sec}</option>`)
+        .join('');
+
+      return `
+        <tr class="${!r.included ? 'opacity-45 bg-slate-50' : noDoc ? 'bg-amber-50/70' : 'bg-white'}">
+          <td class="py-2 px-3 text-center">
+            <input type="checkbox" ${r.included ? 'checked' : ''} onchange="pendingImportRows[${idx}].included=this.checked;renderBulkCargaPreview();" class="w-4 h-4 accent-blue-700 cursor-pointer" />
+          </td>
+          <td class="py-2 px-3 font-bold text-blue-700 tabular-nums">${esc(r.codigo_curso)}</td>
+          <td class="py-2 px-3 text-slate-700">${esc(r.nombre_curso || '(Del catálogo)')}</td>
+          <td class="py-2 px-2 text-center">
+            <select onchange="pendingImportRows[${idx}].seccion=this.value" class="px-1.5 py-1 rounded-lg border border-slate-200 bg-white font-semibold">${secOptions}</select>
+          </td>
+          <td class="py-2 px-3">
+            <select onchange="pendingImportRows[${idx}].docente_id=this.value;renderBulkCargaPreview();" class="w-full px-2 py-1 rounded-lg border ${noDoc ? 'border-rose-400 bg-rose-50/60' : 'border-slate-200 bg-white'} text-xs">${docOptions}</select>
+            ${noDoc && r.docente_ref ? `<div class="text-[10px] text-rose-600 mt-0.5">Archivo: "${esc(r.docente_ref)}" (elige manualmente)</div>` : ''}
+          </td>
+        </tr>`;
+    })
+    .join('');
+};
+
+function openBulkCargaModal(title, subtitle) {
+  document.getElementById('importCargaTitle').textContent = title;
+  document.getElementById('importCargaSubtitle').textContent = subtitle;
+  const searchEl = document.getElementById('importPreviewSearch');
+  if (searchEl) searchEl.value = '';
+  const targetSem = document.getElementById('cargaSemestreSelect').value;
+  document.getElementById('confirmImportCargaBtn').textContent = `Confirmar y guardar en ${targetSem}`;
+  renderBulkCargaPreview();
+  const modal = document.getElementById('importCargaModal');
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+
+window.cloneCargaFromSemester = async () => {
+  const sourceSemestre = document.getElementById('cloneSourceSemSelect')?.value;
+  const targetSemestre = document.getElementById('cargaSemestreSelect')?.value;
+  if (!sourceSemestre || !targetSemestre || sourceSemestre === targetSemestre) {
+    Swal.fire({ icon: 'info', title: 'Selecciona otro semestre', text: 'Elige un semestre anterior diferente al destino.' });
+    return;
+  }
+
+  const res = await fetch(`/api/admin/carga?semestre=${encodeURIComponent(sourceSemestre)}`).then((r) => r.json());
+  if (!res.success || !res.carga?.length) {
+    Swal.fire({ icon: 'warning', title: 'Semestre sin asignaciones', text: `No hay cursos registrados en ${sourceSemestre} para copiar.` });
+    return;
+  }
+
+  pendingImportRows = res.carga.map((r, i) => ({
+    rowNum: i + 1,
+    included: true,
+    codigo_curso: r.codigo_curso,
+    nombre_curso: r.nombre_curso,
+    seccion: r.seccion || 'A',
+    docente_id: r.docente_id || '',
+    docente_ref: r.docente_nombre || ''
+  }));
+
+  openBulkCargaModal(
+    `Borrador desde Semestre ${sourceSemestre} → ${targetSemestre}`,
+    `${pendingImportRows.length} curso(s) cargados temporalmente. Puedes desmarcar o cambiar docentes antes de confirmar.`
+  );
+};
+
+window.downloadCargaTemplateCsv = () => {
+  const hdr = 'codigo_curso;seccion;docente_usuario;docente_nombre;nombre_curso;ciclo;horas;creditos;tipo;area_academica';
+  const ex1 = 'SI-080;A;lfernandez;DR. LUIS ALFREDO FERNANDEZ VIZCARRA;TALLER DE TESIS II;X;4;3;Obligatorio;Estudios de Especialidad';
+  const ex2 = 'SI-084;A;ojimenez;DR. OSCAR JUAN JIMENEZ FLORES;AUDITORIA DE SISTEMAS;IX;4;3;Obligatorio;Estudios de Especialidad';
+  const blob = new Blob(['\uFEFF' + [hdr, ex1, ex2].join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'plantilla_carga_academica.csv';
+  a.click();
+};
+
+function parseCsvText(text) {
+  const clean = text.replace(/^\uFEFF/, '').trim();
+  if (!clean) return [];
+  const firstLine = clean.split(/\r?\n/)[0] || '';
+  const delim = firstLine.split(';').length >= firstLine.split(',').length ? ';' : ',';
+  const splitRow = (line) => {
+    const out = [];
+    let cur = '';
+    let inQ = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') {
+        if (inQ && line[i + 1] === '"') { cur += '"'; i++; }
+        else inQ = !inQ;
+      } else if (ch === delim && !inQ) {
+        out.push(cur.trim());
+        cur = '';
+      } else {
+        cur += ch;
+      }
+    }
+    out.push(cur.trim());
+    return out;
+  };
+  const lines = clean.split(/\r?\n/).filter((l) => l.trim());
+  if (lines.length < 2) return [];
+  const headers = splitRow(lines[0]).map((h) => h.toLowerCase().trim());
+  return lines.slice(1).map((l) => {
+    const vals = splitRow(l);
+    const obj = {};
+    headers.forEach((h, i) => { obj[h] = vals[i] ?? ''; });
+    return obj;
+  });
+}
+
+let pendingImportRows = [];
+window.triggerImportCargaFile = () => {
+  const input = document.getElementById('cargaImportFile');
+  if (!input) return;
+  input.value = '';
+  input.click();
+};
+
+document.getElementById('cargaImportFile')?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    let rawObjects = [];
+    if (file.name.toLowerCase().endsWith('.csv')) {
+      rawObjects = parseCsvText(await file.text());
+    } else if (typeof XLSX !== 'undefined') {
+      const buf = await file.arrayBuffer();
+      const wb = XLSX.read(buf, { type: 'array' });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      rawObjects = XLSX.utils.sheet_to_json(ws, { defval: '' }).map((r) => {
+        const low = {};
+        Object.keys(r).forEach((k) => { low[String(k).toLowerCase().trim()] = String(r[k] ?? '').trim(); });
+        return low;
+      });
+    } else {
+      throw new Error('Usa un archivo .csv (o revisa la conexión para leer .xlsx).');
+    }
+
+    pendingImportRows = rawObjects
+      .map((r, i) => {
+        const docRef = String(r.docente_usuario || r.usuario || r.docente_correo || r.correo || r.docente_nombre || r.docente || '').trim();
+        const matched = matchDocByRef(docRef);
+        return {
+          rowNum: i + 2,
+          included: true,
+          codigo_curso: String(r.codigo_curso || r.codigo || '').trim().toUpperCase(),
+          seccion: String(r.seccion || r.sec || 'A').trim().toUpperCase().slice(0, 1) || 'A',
+          docente_id: matched?.id || '',
+          docente_ref: docRef,
+          nombre_curso: String(r.nombre_curso || r.curso || r.asignatura || '').trim(),
+          ciclo: String(r.ciclo || '').trim(),
+          horas: r.horas || '',
+          creditos: r.creditos || '',
+          tipo: r.tipo || '',
+          area_academica: r.area_academica || ''
+        };
+      })
+      .filter((r) => r.codigo_curso || r.docente_ref);
+
+    if (!pendingImportRows.length) {
+      Swal.fire({ icon: 'warning', title: 'Archivo vacío', text: 'No se encontraron filas con columnas codigo_curso y docente.' });
+      return;
+    }
+
+    const targetSem = document.getElementById('cargaSemestreSelect').value;
+    openBulkCargaModal(
+      `Vista previa temporal · ${file.name}`,
+      `Destino: Semestre ${targetSem} · ${pendingImportRows.length} fila(s) listas para revisar y confirmar.`
+    );
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'Error al leer archivo', text: err.message });
+  }
+});
+
+window.closeImportCargaModal = () => {
+  const modal = document.getElementById('importCargaModal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+};
+
+window.confirmImportCarga = async () => {
+  const btn = document.getElementById('confirmImportCargaBtn');
+  const semestre = document.getElementById('cargaSemestreSelect').value;
+  const rowsToSave = pendingImportRows.filter((r) => r.included);
+  if (!rowsToSave.length) {
+    Swal.fire({ icon: 'info', title: 'Sin filas seleccionadas', text: 'Marca al menos un curso para guardar en el semestre.' });
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = 'Guardando...';
+  try {
+    const res = await fetch('/api/admin/carga/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ semestre, rows: rowsToSave })
+    }).then((r) => r.json());
+    if (!res.success) throw new Error(res.message || 'No se pudo guardar.');
+    closeImportCargaModal();
+    const warnHtml = res.skipped?.length
+      ? `<div class="mt-2 text-left text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5 max-h-36 overflow-y-auto">${res.skipped.map((s) => `<div>• ${esc(s)}</div>`).join('')}</div>`
+      : '';
+    await Swal.fire({
+      icon: res.imported > 0 ? 'success' : 'warning',
+      title: `Carga guardada en ${semestre}`,
+      html: `<div>Se guardaron <strong>${res.imported}</strong> asignaciones. Ahora puedes seguir ajustando o pasar al Paso 3.</div>${warnHtml}`
+    });
+    await loadCargaAdmin();
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'Error al guardar', text: err.message });
+  } finally {
+    btn.disabled = false;
+    btn.textContent = `Confirmar y guardar en ${semestre}`;
+  }
+};
+
+// ---- Auditoría Unificada: Matriz 45 Carpetas & Control de Sílabos ----
+window.loadDetailedAuditData = async () => {
+  const sem = semesterSel.value || st.defaultSemestre || '2026-2';
+  const res = await fetch(`/api/reports/detailed?semestre=${encodeURIComponent(sem)}`).then((r) => r.json());
+  if (!res.success) return;
+  st.auditCatalog = res.catalog || [];
+  st.auditRows = res.data || [];
+  st.auditRowsLoadedSem = sem;
+  renderUnifiedAudit();
+};
+
+window.setMatrixViewMode = (mode) => {
+  st.matrixViewMode = mode;
+  document.querySelectorAll('.viewmode-btn').forEach((b) => {
+    const act = b.dataset.viewmode === mode;
+    b.className = act
+      ? 'viewmode-btn px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-semibold'
+      : 'viewmode-btn px-2.5 py-1 rounded-lg text-slate-600 text-[11px] font-semibold';
+  });
+  renderUnifiedMatrix();
+};
+
+window.setMatrixScope = (scope) => {
+  st.matrixScope = scope;
+  document.querySelectorAll('.scope-btn').forEach((b) => {
+    const act = b.dataset.scope === scope;
+    b.className = act
+      ? 'scope-btn px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-semibold'
+      : 'scope-btn px-2.5 py-1 rounded-lg text-slate-600 text-[11px] font-semibold';
+  });
+  renderUnifiedMatrix();
+};
+
+function syncMatrixSelectionHighlight() {
+  document.querySelectorAll('#matrizTable [data-cell-id]').forEach((cell) => {
+    const idOk = st.activeEvidenceCell && cell.dataset.cellId === st.activeEvidenceCell.idUnico;
+    const isSelected =
+      idOk &&
+      ((st.activeEvidenceCell.cat && cell.dataset.cellCat === st.activeEvidenceCell.cat) ||
+        (st.activeEvidenceCell.key && cell.dataset.cellKey === st.activeEvidenceCell.key));
+    if (isSelected) {
+      cell.classList.add('ring-2', 'ring-inset', 'ring-blue-600', 'bg-blue-100/80');
+    } else {
+      cell.classList.remove('ring-2', 'ring-inset', 'ring-blue-600', 'bg-blue-100/80');
+    }
+  });
+}
+
+let stageTipHideTimer = null;
+window.cancelHideStageTooltip = () => {
+  if (stageTipHideTimer) {
+    clearTimeout(stageTipHideTimer);
+    stageTipHideTimer = null;
+  }
+};
+
+window.hideStageTooltipDelayed = () => {
+  cancelHideStageTooltip();
+  stageTipHideTimer = setTimeout(() => {
+    const tip = document.getElementById('stageHoverTooltip');
+    if (tip) tip.classList.add('hidden');
+  }, 150);
+};
+
+window.showStageTooltip = (ev, idUnico, cat) => {
+  cancelHideStageTooltip();
+  const tip = document.getElementById('stageHoverTooltip');
+  const row = st.auditRows.find((r) => r.id_unico === idUnico);
+  if (!tip || !row) return;
+  const cols = getVisibleMatrixCols().filter((c) => c.categoria === cat);
+  if (!cols.length) return;
+  const done = cols.filter((c) => Number(row.carpetas?.[c.key]?.count || 0) > 0 || row.carpetas?.[c.key]?.na).length;
+  const isNoReg = row.estado_general === 'Sin Registro';
+
+  tip.innerHTML = `
+    <div class="flex items-center justify-between gap-2 pb-1.5 mb-2 border-b border-slate-100">
+      <div class="font-bold text-slate-900 truncate">${esc(cat)}</div>
+      <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px] tabular-nums shrink-0">${done}/${cols.length}</span>
+    </div>
+    <div class="text-[11px] text-slate-500 mb-2 truncate">${esc(row.codigo)} · ${esc(row.curso)}</div>
+    <div class="space-y-1 max-h-60 overflow-y-auto pr-0.5">
+      ${cols
+        .map((c) => {
+          const f = row.carpetas?.[c.key];
+          const count = Number(f?.count || 0);
+          const statusHtml = isNoReg
+            ? `<span class="text-rose-500 font-semibold">Sin carpeta</span>`
+            : f?.na
+            ? `<span class="text-slate-400 font-semibold">N/A</span>`
+            : count > 0
+            ? `<span class="text-emerald-700 font-bold">✓ ${count}</span>`
+            : `<span class="text-amber-600 font-semibold">Vacío</span>`;
+          return `<div onclick="hideStageTooltip();openEvidenceDrawer('${esc(idUnico)}','${esc(c.key)}',null)" class="flex items-center justify-between gap-2 text-[11px] px-2 py-1 rounded-lg hover:bg-blue-50 cursor-pointer transition-colors">
+            <span class="text-slate-700 truncate">${esc(c.etiqueta)}</span>
+            <span class="shrink-0 tabular-nums">${statusHtml}</span>
+          </div>`;
+        })
+        .join('')}
+    </div>
+    <button type="button" onclick="hideStageTooltip();openEvidenceDrawer('${esc(idUnico)}',null,'${esc(cat)}')" class="w-full text-left mt-2 pt-1.5 border-t border-slate-100 text-[10px] text-blue-700 hover:text-blue-800 font-semibold">Ver grupo completo en lateral →</button>
+  `;
+
+  const pad = 12;
+  tip.classList.remove('hidden');
+  const rect = tip.getBoundingClientRect();
+  let left = ev.clientX + 8;
+  let top = ev.clientY + 8;
+  if (left + rect.width > window.innerWidth - pad) left = Math.max(pad, ev.clientX - rect.width - 10);
+  if (top + rect.height > window.innerHeight - pad) top = Math.max(pad, window.innerHeight - rect.height - pad);
+  tip.style.left = `${left}px`;
+  tip.style.top = `${top}px`;
+};
+
+window.hideStageTooltip = () => {
+  cancelHideStageTooltip();
+  const tip = document.getElementById('stageHoverTooltip');
+  if (tip) tip.classList.add('hidden');
+};
+
+function getVisibleMatrixCols() {
+  if (st.matrixScope === 'mandatory') return st.auditCatalog.filter((c) => c.obligatorio);
+  if (st.matrixScope === 'silabos') return st.auditCatalog.filter((c) => c.key === 'url_silabo_upt' || c.key === 'url_silabo_icacit');
+  return st.auditCatalog;
+}
+
+function getAuditRowStatus(row) {
+  if (row.estado_general === 'Sin Registro') return 'Sin Registro';
+  if (st.matrixScope === 'silabos') {
+    const u = row.carpetas?.url_silabo_upt;
+    const i = row.carpetas?.url_silabo_icacit;
+    return ((u?.count > 0) || u?.na) && ((i?.count > 0) || i?.na) ? 'Completado' : 'Pendiente';
+  }
+  return row.estado_general;
+}
+
+window.renderUnifiedAudit = () => {
+  if (st.subTabs.auditoria_drive === 'silabos') renderUnifiedSilabos();
+  else renderUnifiedMatrix();
+};
+
+function renderUnifiedMatrix() {
+  const q = (st.searchQuery || document.getElementById('auditSearchInput')?.value || '').trim().toLowerCase();
+  const filtered = q
+    ? st.auditRows.filter((r) => `${r.docente} ${r.codigo} ${r.curso} ${r.seccion} ${getAuditRowStatus(r)}`.toLowerCase().includes(q))
+    : st.auditRows;
+  const cols = getVisibleMatrixCols();
+
+  const s = st.sort.matriz;
+  const rows = [...filtered].sort((a, b) => {
+    if (s.key === 'pct') {
+      const da = cols.filter((c) => Number(a.carpetas?.[c.key]?.count || 0) > 0 || a.carpetas?.[c.key]?.na).length;
+      const db = cols.filter((c) => Number(b.carpetas?.[c.key]?.count || 0) > 0 || b.carpetas?.[c.key]?.na).length;
+      return compareValues(da, db, s.dir);
+    }
+    if (s.key.startsWith('cat:')) {
+      const catName = s.key.slice(4);
+      const cItems = cols.filter((c) => c.categoria === catName);
+      const da = cItems.filter((c) => Number(a.carpetas?.[c.key]?.count || 0) > 0 || a.carpetas?.[c.key]?.na).length;
+      const db = cItems.filter((c) => Number(b.carpetas?.[c.key]?.count || 0) > 0 || b.carpetas?.[c.key]?.na).length;
+      return compareValues(da, db, s.dir);
+    }
+    return compareValues(`${a.docente} ${a.codigo}`, `${b.docente} ${b.codigo}`, s.dir);
+  });
+
+  const total = rows.length;
+  const done = rows.filter((r) => getAuditRowStatus(r) === 'Completado').length;
+  const pend = rows.filter((r) => getAuditRowStatus(r) === 'Pendiente').length;
+  const none = rows.filter((r) => getAuditRowStatus(r) === 'Sin Registro').length;
+
+  document.getElementById('matrizKpiGrid').innerHTML = [
+    { label: 'Total Cursos', val: total, pill: 'bg-blue-50 text-blue-700 border-blue-200', sub: `${cols.length} carpetas` },
+    { label: 'Completados', val: done, pill: 'bg-emerald-50 text-emerald-700 border-emerald-200', sub: total ? `${((done / total) * 100).toFixed(1)}%` : '0%' },
+    { label: 'Pendientes', val: pend, pill: 'bg-amber-50 text-amber-700 border-amber-200', sub: 'En progreso' },
+    { label: 'Sin Registro', val: none, pill: 'bg-rose-50 text-rose-600 border-rose-200', sub: 'No iniciadas' }
+  ]
+    .map(
+      (k) => `
+      <div class="bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-[11px] font-medium text-slate-500 truncate">${k.label}</div>
+          <div class="text-xl sm:text-2xl font-bold text-slate-900 mt-0.5 tabular-nums">${k.val}</div>
+        </div>
+        <span class="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${k.pill} tabular-nums">${k.sub}</span>
+      </div>`
+    )
+    .join('');
+
+  const mTitle = document.getElementById('matrizCardTitle');
+  if (mTitle) mTitle.textContent = st.matrixViewMode === 'stages' ? `Resumen por Etapas · ${rows.length} secciones` : `Matriz Detallada · ${rows.length} secciones`;
+
+  const thead = document.querySelector('#matrizTable thead');
+  const tbody = document.querySelector('#matrizTable tbody');
+  if (!thead || !tbody) return;
+
+  const groups = [];
+  cols.forEach((c) => {
+    let g = groups.find((x) => x.cat === c.categoria);
+    if (!g) {
+      g = { cat: c.categoria, items: [] };
+      groups.push(g);
+    }
+    g.items.push(c);
+  });
+
+  if (st.matrixViewMode === 'stages') {
+    thead.innerHTML = `
+      <tr class="border-b border-slate-200 text-[11px] font-bold text-slate-700 bg-slate-50">
+        ${thSort('matriz', 'docente', 'Docente / Asignatura', 'renderUnifiedAudit', 'py-3 px-3 sticky left-0 z-40 bg-slate-50 border-r min-w-[240px]')}
+        ${thSort('matriz', 'pct', 'Avance', 'renderUnifiedAudit', 'py-3 px-3 border-r text-center')}
+        ${groups.map((g) => thSort('matriz', `cat:${g.cat}`, esc(g.cat), 'renderUnifiedAudit', `py-3 px-3 text-center border-r whitespace-nowrap ${CAT_BADGES[g.cat] || 'bg-slate-100'}`)).join('')}
+      </tr>`;
+
+    tbody.innerHTML = rows
+      .map((r, idx) => {
+        const isNoReg = r.estado_general === 'Sin Registro';
+        const doneAll = cols.filter((c) => Number(r.carpetas?.[c.key]?.count || 0) > 0 || r.carpetas?.[c.key]?.na).length;
+        const pctAll = cols.length ? Math.round((doneAll / cols.length) * 100) : 0;
+        const barColor = pctAll >= 100 ? 'bg-emerald-500' : pctAll > 0 ? 'bg-blue-500' : 'bg-slate-300';
+
+        const stageCells = groups
+          .map((g) => {
+            const firstKey = g.items[0]?.key || '';
+            const isSel =
+              st.activeEvidenceCell?.idUnico === r.id_unico &&
+              (st.activeEvidenceCell?.cat === g.cat || g.items.some((it) => it.key === st.activeEvidenceCell?.key));
+            if (isNoReg) {
+              return `<td data-cell-id="${esc(r.id_unico)}" data-cell-key="${esc(firstKey)}" data-cell-cat="${esc(g.cat)}" onmouseenter="showStageTooltip(event,'${esc(r.id_unico)}','${esc(g.cat)}')" onmouseleave="hideStageTooltipDelayed()" onclick="hideStageTooltip();openEvidenceDrawer('${esc(r.id_unico)}',null,'${esc(g.cat)}')" class="py-2.5 px-3 text-center border-r cursor-pointer hover:bg-blue-50/60 transition-colors ${isSel ? 'ring-2 ring-inset ring-blue-600 bg-blue-100/80' : ''}">
+                <span class="inline-block px-2 py-0.5 rounded-md bg-rose-50 text-rose-500 text-[10px] font-semibold border border-rose-200/70">Sin carpeta</span>
+              </td>`;
+            }
+            const doneCat = g.items.filter((c) => Number(r.carpetas?.[c.key]?.count || 0) > 0 || r.carpetas?.[c.key]?.na).length;
+            const totalCat = g.items.length;
+            const pctCat = totalCat ? Math.round((doneCat / totalCat) * 100) : 0;
+            const chipCls =
+              doneCat === totalCat
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : doneCat > 0
+                ? 'bg-blue-50 text-blue-700 border-blue-200'
+                : 'bg-slate-100/80 text-slate-500 border-slate-200/80';
+            const miniBarCls = doneCat === totalCat ? 'bg-emerald-500' : doneCat > 0 ? 'bg-blue-500' : 'bg-slate-300';
+
+            return `<td data-cell-id="${esc(r.id_unico)}" data-cell-key="${esc(firstKey)}" data-cell-cat="${esc(g.cat)}" onmouseenter="showStageTooltip(event,'${esc(r.id_unico)}','${esc(g.cat)}')" onmouseleave="hideStageTooltipDelayed()" onclick="hideStageTooltip();openEvidenceDrawer('${esc(r.id_unico)}',null,'${esc(g.cat)}')" class="py-2 px-3 text-center border-r cursor-pointer hover:bg-blue-50/60 transition-colors ${isSel ? 'ring-2 ring-inset ring-blue-600 bg-blue-100/80' : ''}">
+              <div class="inline-flex flex-col items-center gap-1 min-w-[68px] px-2 py-1 rounded-lg border ${chipCls}">
+                <span class="text-[11px] font-bold tabular-nums leading-none">${doneCat}/${totalCat}${doneCat === totalCat ? ' ✓' : ''}</span>
+                <div class="w-12 h-1 rounded-full bg-white/80 overflow-hidden"><div class="h-full ${miniBarCls}" style="width:${pctCat}%"></div></div>
+              </div>
+            </td>`;
+          })
+          .join('');
+
+        return `
+          <tr class="${idx % 2 === 1 ? 'bg-slate-50/40' : 'bg-white'} hover:bg-blue-50/30 transition-colors">
+            <td class="py-2.5 px-3 sticky left-0 z-10 ${idx % 2 === 1 ? 'bg-slate-50' : 'bg-white'} border-r cursor-pointer hover:text-blue-700" onclick="openEvidenceDrawer('${esc(r.id_unico)}')">
+              <div class="flex items-center gap-2.5">
+                ${avatarHtml(r.docente)}
+                <div class="min-w-0">
+                  <div class="font-semibold text-slate-900 truncate max-w-[215px]">${esc(r.codigo)} · ${esc(r.curso)} (${esc(r.seccion)})</div>
+                  <div class="text-[11px] text-slate-500 truncate max-w-[215px]">${esc(r.docente)}</div>
+                </div>
+              </div>
+            </td>
+            <td class="py-2 px-3 border-r text-center whitespace-nowrap">
+              <div class="inline-flex flex-col items-center gap-1 min-w-[78px]">
+                <div class="text-[11px] font-bold text-slate-700 tabular-nums">${doneAll}/${cols.length} · ${pctAll}%</div>
+                <div class="w-16 h-1.5 rounded-full bg-slate-200 overflow-hidden"><div class="h-full ${barColor}" style="width:${pctAll}%"></div></div>
+              </div>
+            </td>
+            ${stageCells}
+          </tr>`;
+      })
+      .join('');
+    return;
+  }
+
+  const groupStartKeys = new Set(groups.map((g) => g.items[0]?.key).filter(Boolean));
+
+  thead.innerHTML = `
+    <tr class="border-b border-slate-200 text-[11px] font-bold text-slate-700">
+      <th rowspan="2" onclick="toggleTableSort('matriz','docente','renderUnifiedAudit')" class="py-2.5 px-3 bg-slate-50 sticky left-0 z-40 border-r min-w-[250px] cursor-pointer select-none hover:bg-slate-100">Docente / Asignatura${sortArrow('matriz', 'docente')}</th>
+      <th rowspan="2" onclick="toggleTableSort('matriz','pct','renderUnifiedAudit')" class="py-2.5 px-3 bg-slate-50 border-r text-center cursor-pointer select-none hover:bg-slate-100">Avance${sortArrow('matriz', 'pct')}</th>
+      ${groups.map((g) => `<th colspan="${g.items.length}" class="py-2 px-2 text-center border-r border-l-2 border-l-slate-200 ${CAT_BADGES[g.cat] || 'bg-slate-100'}">${esc(g.cat)}</th>`).join('')}
+    </tr>
+    <tr class="border-b border-slate-200 text-[10px] font-semibold text-slate-500 bg-white">
+      ${cols.map((c) => `<th class="py-2 px-2 text-center border-r ${groupStartKeys.has(c.key) ? 'border-l-2 border-l-slate-200' : ''} whitespace-nowrap" title="${esc(c.etiqueta)}">${esc(c.etiqueta_corta)}</th>`).join('')}
+    </tr>`;
+
+  tbody.innerHTML = rows
+    .map((r, idx) => {
+      const doneAll = cols.filter((c) => Number(r.carpetas?.[c.key]?.count || 0) > 0 || r.carpetas?.[c.key]?.na).length;
+      const pctAll = cols.length ? Math.round((doneAll / cols.length) * 100) : 0;
+      const barCls = pctAll >= 100 ? 'bg-emerald-500' : pctAll > 0 ? 'bg-blue-500' : 'bg-slate-300';
+      const cells = cols
+        .map((c) => {
+          const folder = r.carpetas?.[c.key];
+          const count = Number(folder?.count || 0);
+          let indicator = `<span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-rose-50/70 border border-rose-200/60 text-rose-400 text-[10px] font-bold" title="Sin carpeta en Drive">×</span>`;
+          if (r.estado_general !== 'Sin Registro') {
+            if (folder?.na) {
+              indicator = `<span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-slate-100 text-slate-500 text-[10px] font-bold">—</span>`;
+            } else if (count > 0) {
+              indicator = `<span class="inline-flex items-center justify-center min-w-[24px] h-6 px-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold tabular-nums">${count}</span>`;
+            } else if (c.obligatorio) {
+              indicator = `<span class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-amber-50/70 border border-amber-200/70 text-amber-500 text-xs font-bold" title="Vacío">•</span>`;
+            } else {
+              indicator = `<span class="inline-block w-2 h-2 rounded-full bg-slate-300/80" title="Opcional vacío"></span>`;
+            }
+          }
+          const isSel = st.activeEvidenceCell?.idUnico === r.id_unico && st.activeEvidenceCell?.key === c.key;
+          return `<td data-cell-id="${esc(r.id_unico)}" data-cell-key="${esc(c.key)}" title="${esc(c.etiqueta)} · ${esc(r.codigo)}" class="py-1.5 px-1.5 text-center border-r ${groupStartKeys.has(c.key) ? 'border-l-2 border-l-slate-200' : ''} cursor-pointer hover:bg-blue-50/70 transition-colors ${isSel ? 'ring-2 ring-inset ring-blue-600 bg-blue-100/80' : ''}" onclick="openEvidenceDrawer('${esc(r.id_unico)}','${c.key}',null)">${indicator}</td>`;
+        })
+        .join('');
+
+      return `
+        <tr class="${idx % 2 === 1 ? 'bg-slate-50/40' : 'bg-white'} hover:bg-blue-50/30 transition-colors">
+          <td class="py-2 px-3 sticky left-0 z-10 ${idx % 2 === 1 ? 'bg-slate-50' : 'bg-white'} border-r cursor-pointer hover:text-blue-700" onclick="openEvidenceDrawer('${esc(r.id_unico)}')">
+            <div class="flex items-center gap-2.5">
+              ${avatarHtml(r.docente)}
+              <div class="min-w-0">
+                <div class="font-semibold text-slate-900 truncate max-w-[215px]">${esc(r.codigo)} · ${esc(r.curso)} (${esc(r.seccion)})</div>
+                <div class="text-[11px] text-slate-500 truncate max-w-[215px]">${esc(r.docente)}</div>
+              </div>
+            </div>
+          </td>
+          <td class="py-2 px-3 border-r text-center whitespace-nowrap">
+            <div class="inline-flex flex-col items-center gap-1 min-w-[72px]">
+              <span class="text-[11px] font-bold text-slate-700 tabular-nums">${doneAll}/${cols.length} · ${pctAll}%</span>
+              <div class="w-14 h-1 rounded-full bg-slate-200 overflow-hidden"><div class="h-full ${barCls}" style="width:${pctAll}%"></div></div>
+            </div>
+          </td>
+          ${cells}
+        </tr>`;
+    })
+    .join('');
+}
+
+function renderUnifiedSilabos() {
+  const head = document.getElementById('silabosTableHead');
+  if (head) {
+    head.innerHTML = `<tr class="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
+      ${thSort('silabos', 'docente', 'Docente', 'renderUnifiedAudit', 'py-3 pl-5 pr-3')}
+      ${thSort('silabos', 'codigo', 'Código', 'renderUnifiedAudit', 'py-3 px-3')}
+      ${thSort('silabos', 'curso', 'Asignatura', 'renderUnifiedAudit', 'py-3 px-3')}
+      ${thSort('silabos', 'seccion', 'Sec.', 'renderUnifiedAudit', 'py-3 px-3 text-center')}
+      ${thSort('silabos', 'okU', 'Sílabo UPT', 'renderUnifiedAudit', 'py-3 px-3 text-center')}
+      ${thSort('silabos', 'okI', 'Sílabo ICACIT', 'renderUnifiedAudit', 'py-3 px-3 text-center')}
+      ${thSort('silabos', 'estadoSilabo', 'Estado Global', 'renderUnifiedAudit', 'py-3 pl-3 pr-5 text-right')}
+    </tr>`;
+  }
+  const q = (st.searchQuery || document.getElementById('auditSearchInput')?.value || '').trim().toLowerCase();
+  const baseRows = st.auditRows.map((r) => {
+    const upt = r.carpetas?.url_silabo_upt || { count: 0, url: '#', names: [] };
+    const icacit = r.carpetas?.url_silabo_icacit || { count: 0, url: '#', names: [] };
+    const okU = Number(upt.count || 0) > 0 || !!upt.na;
+    const okI = Number(icacit.count || 0) > 0 || !!icacit.na;
+    let estadoSilabo = 'Pendiente';
+    if (r.estado_general === 'Sin Registro') estadoSilabo = 'Sin Registro';
+    else if (okU && okI) estadoSilabo = 'Completado';
+    return { ...r, upt, icacit, okU, okI, estadoSilabo };
+  });
+  const filtered = q ? baseRows.filter((r) => `${r.docente} ${r.codigo} ${r.curso} ${r.seccion} ${r.estadoSilabo}`.toLowerCase().includes(q)) : baseRows;
+  const s = st.sort.silabos;
+  const rows = [...filtered].sort((a, b) => {
+    const av = s.key === 'okU' ? (a.okU ? 1 : 0) : s.key === 'okI' ? (a.okI ? 1 : 0) : a[s.key];
+    const bv = s.key === 'okU' ? (b.okU ? 1 : 0) : s.key === 'okI' ? (b.okI ? 1 : 0) : b[s.key];
+    return compareValues(av, bv, s.dir);
+  });
+
+  const total = rows.length;
+  const done = rows.filter((r) => r.estadoSilabo === 'Completado').length;
+  const pend = rows.filter((r) => r.estadoSilabo === 'Pendiente').length;
+  const none = rows.filter((r) => r.estadoSilabo === 'Sin Registro').length;
+
+  document.getElementById('silaboKpiGrid').innerHTML = [
+    { label: 'Total Cursos', val: total, pill: 'bg-blue-50 text-blue-700 border-blue-200', sub: 'Carga' },
+    { label: 'Sílabos Completos', val: done, pill: 'bg-emerald-50 text-emerald-700 border-emerald-200', sub: total ? `${((done / total) * 100).toFixed(1)}%` : '0%' },
+    { label: 'Parcial / Pendiente', val: pend, pill: 'bg-amber-50 text-amber-700 border-amber-200', sub: 'Falta 1' },
+    { label: 'Sin Carpetas', val: none, pill: 'bg-rose-50 text-rose-600 border-rose-200', sub: 'Sin Registro' }
+  ]
+    .map(
+      (k) => `
+      <div class="bg-white rounded-2xl border border-slate-200/80 p-3.5 sm:p-4 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-[11px] font-medium text-slate-500 truncate">${k.label}</div>
+          <div class="text-xl sm:text-2xl font-bold text-slate-900 mt-0.5 tabular-nums">${k.val}</div>
+        </div>
+        <span class="shrink-0 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${k.pill} tabular-nums">${k.sub}</span>
+      </div>`
+    )
+    .join('');
+
+  const tbody = document.querySelector('#silabosTable tbody');
+  if (!tbody) return;
+  const linkCell = (obj, ok) =>
+    obj?.url && obj.url !== '#'
+      ? `<a href="${esc(obj.url)}" target="_blank" title="${esc((obj.names || []).join('\n'))}" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-semibold ${
+          ok ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'
+        }">${ok ? `✅ ${obj.count || 'N/A'}` : '🟡 Vacío'} ↗</a>`
+      : `<span class="text-slate-400 text-xs">❌ Sin carpeta</span>`;
+
+  tbody.innerHTML = rows
+    .map(
+      (r) => `
+      <tr class="hover:bg-slate-50/70">
+        <td class="py-3 pl-5 pr-3">
+          <div class="flex items-center gap-2.5">
+            ${avatarHtml(r.docente)}
+            <span class="font-medium text-slate-800">${esc(r.docente)}</span>
+          </div>
+        </td>
+        <td class="py-3 px-3 font-semibold text-blue-700 tabular-nums">${esc(r.codigo)}</td>
+        <td class="py-3 px-3 text-slate-700">${esc(r.curso)}</td>
+        <td class="py-3 px-3 text-center"><span class="px-2 py-0.5 rounded bg-slate-100 font-semibold">${esc(r.seccion)}</span></td>
+        <td class="py-3 px-3 text-center">${linkCell(r.upt, r.okU)}</td>
+        <td class="py-3 px-3 text-center">${linkCell(r.icacit, r.okI)}</td>
+        <td class="py-3 pl-3 pr-5 text-right">${statusBadge(r.estadoSilabo)}</td>
+      </tr>`
+    )
+    .join('');
+}
+
+window.selectEvidenceGroup = (cat, idUnico = null) => {
+  if (idUnico) {
+    st.activeEvidenceCell = { idUnico, cat, key: null };
+    syncMatrixSelectionHighlight();
+  }
+  document.querySelectorAll('#drawerBody [data-group-cat]').forEach((grp) => {
+    const active = grp.dataset.groupCat === cat;
+    const badge = grp.querySelector('.group-selected-badge');
+    if (active) {
+      grp.classList.remove('border-slate-200/80', 'bg-white');
+      grp.classList.add('border-2', 'border-blue-600', 'bg-blue-50/35', 'ring-4', 'ring-blue-500/15', 'shadow-md');
+      if (badge) badge.classList.remove('hidden');
+    } else {
+      grp.classList.remove('border-2', 'border-blue-600', 'bg-blue-50/35', 'ring-4', 'ring-blue-500/15', 'shadow-md');
+      grp.classList.add('border-slate-200/80', 'bg-white');
+      if (badge) badge.classList.add('hidden');
+    }
+  });
+  document.querySelectorAll('#drawerBody [data-folder-key]').forEach((card) => {
+    card.classList.remove('border-2', 'border-blue-600', 'bg-blue-50/90', 'ring-4', 'ring-blue-500/20', 'shadow-md');
+    card.classList.add('border', 'border-slate-200/80', 'bg-[#F7F9FC]');
+    const pill = card.querySelector('.selected-badge');
+    if (pill) pill.classList.add('hidden');
+  });
+};
+
+window.selectEvidenceCard = (folderKey, idUnico = null, cat = null) => {
+  if (idUnico) {
+    st.activeEvidenceCell = { idUnico, key: folderKey, cat: null };
+    syncMatrixSelectionHighlight();
+  }
+  document.querySelectorAll('#drawerBody [data-group-cat]').forEach((grp) => {
+    grp.classList.remove('border-2', 'border-blue-600', 'bg-blue-50/35', 'ring-4', 'ring-blue-500/15', 'shadow-md');
+    grp.classList.add('border-slate-200/80', 'bg-white');
+    const badge = grp.querySelector('.group-selected-badge');
+    if (badge) badge.classList.add('hidden');
+  });
+  document.querySelectorAll('#drawerBody [data-folder-key]').forEach((card) => {
+    const active = card.dataset.folderKey === folderKey;
+    const pill = card.querySelector('.selected-badge');
+    if (active) {
+      card.classList.remove('border-slate-200/80', 'bg-[#F7F9FC]');
+      card.classList.add('border-2', 'border-blue-600', 'bg-blue-50/90', 'ring-4', 'ring-blue-500/20', 'shadow-md');
+      if (pill) pill.classList.remove('hidden');
+    } else {
+      card.classList.remove('border-2', 'border-blue-600', 'bg-blue-50/90', 'ring-4', 'ring-blue-500/20', 'shadow-md');
+      card.classList.add('border-slate-200/80', 'bg-[#F7F9FC]');
+      if (pill) pill.classList.add('hidden');
+    }
+  });
+};
+
+window.openEvidenceDrawer = (idUnico, highlightKey = null, focusCategory = null) => {
+  const row = st.auditRows.find((r) => r.id_unico === idUnico);
+  if (!row) return;
+  st.activeEvidenceCell = focusCategory ? { idUnico, cat: focusCategory, key: null } : highlightKey ? { idUnico, key: highlightKey, cat: null } : null;
+  syncMatrixSelectionHighlight();
+
+  document.getElementById('drawerFilterRow').classList.add('hidden');
+  document.getElementById('drawerTitle').textContent = `${row.codigo} · ${row.curso} (Sec. ${row.seccion})`;
+  document.getElementById('drawerSubtitle').textContent = `${row.docente} · Estado: ${row.estado_general}`;
+  showAdminSlideDrawer();
+
+  const cols = getVisibleMatrixCols();
+  const mandCols = st.auditCatalog.filter((c) => c.obligatorio);
+  const mandDone = mandCols.filter((c) => Number(row.carpetas?.[c.key]?.count || 0) > 0 || row.carpetas?.[c.key]?.na).length;
+  const totalDone = st.auditCatalog.filter((c) => Number(row.carpetas?.[c.key]?.count || 0) > 0 || row.carpetas?.[c.key]?.na).length;
+  const mandPct = mandCols.length ? Math.round((mandDone / mandCols.length) * 100) : 0;
+
+  const summaryBanner = `
+    <div class="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-blue-50/80 via-white to-teal-50/50 p-4 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <div class="text-[11px] font-semibold text-blue-700 uppercase tracking-wide">Cumplimiento de Carpetas</div>
+          <div class="text-lg font-bold text-slate-800 tabular-nums mt-0.5">${mandPct}% <span class="text-xs font-medium text-slate-500">(${mandDone}/${mandCols.length} obligatorias · ${totalDone}/${st.auditCatalog.length} totales)</span></div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          ${row.firma_drive_url ? `<a href="${esc(row.firma_drive_url)}" target="_blank" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold hover:bg-emerald-100">✓ Firma registrada ↗</a>` : '<span class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold">Firma pendiente</span>'}
+          ${row.drive_course_folder_url ? `<a href="${esc(row.drive_course_folder_url)}" target="_blank" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold shadow-2xs transition-colors">Abrir carpeta Drive ↗</a>` : ''}
+        </div>
+      </div>
+      <div class="w-full h-2.5 rounded-full bg-slate-200/80 overflow-hidden">
+        <div class="h-full rounded-full bg-gradient-to-r from-blue-600 to-teal-500 transition-all" style="width:${mandPct}%"></div>
+      </div>
+    </div>`;
+
+  const groups = [];
+  cols.forEach((c) => {
+    let g = groups.find((x) => x.cat === c.categoria);
+    if (!g) {
+      g = { cat: c.categoria, items: [] };
+      groups.push(g);
+    }
+    g.items.push(c);
+  });
+
+  document.getElementById('drawerBody').innerHTML = summaryBanner + groups
+    .map((g) => {
+      const doneCat = g.items.filter((c) => Number(row.carpetas?.[c.key]?.count || 0) > 0 || row.carpetas?.[c.key]?.na).length;
+      const isGrpHi = focusCategory === g.cat;
+
+      const cardsHtml = g.items
+        .map((c) => {
+          const f = row.carpetas?.[c.key];
+          const count = Number(f?.count || 0);
+          const isNa = !!f?.na;
+          const isHi = !focusCategory && c.key === highlightKey;
+          const filesMarkup =
+            count > 0
+              ? Array.isArray(f?.items) && f.items.length
+                ? `<div class="text-[11px] text-slate-600 pl-2 border-l-2 border-teal-400 space-y-0.5">${f.items
+                    .map((it) =>
+                      it.url
+                        ? `<div><a href="${esc(it.url)}" target="_blank" onclick="event.stopPropagation()" class="text-blue-700 hover:underline">${esc(it.name)} ↗</a></div>`
+                        : `<div>${esc(it.name)}</div>`
+                    )
+                    .join('')}</div>`
+                : Array.isArray(f?.names)
+                ? `<div class="text-[11px] text-slate-600 pl-2 border-l-2 border-teal-400 space-y-0.5">${f.names.map((n) => `<div>${esc(n)}</div>`).join('')}</div>`
+                : ''
+              : '';
+
+          return `
+            <div data-folder-key="${esc(c.key)}" onclick="event.stopPropagation();selectEvidenceCard('${esc(c.key)}','${esc(idUnico)}','${esc(g.cat)}')" class="p-3 rounded-xl cursor-pointer transition-all ${
+              isHi ? 'border-2 border-blue-600 bg-blue-50/90 ring-4 ring-blue-500/20 shadow-md' : 'border border-slate-200/80 bg-[#F7F9FC] hover:border-blue-300'
+            } space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center flex-wrap gap-1.5">
+                  <span class="font-bold text-slate-800">${esc(c.etiqueta)}</span>
+                  <span class="selected-badge ${isHi ? '' : 'hidden'} px-2 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold">Seleccionado</span>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                    isNa ? 'bg-slate-200 text-slate-700' : count > 0 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-600 border border-rose-200'
+                  }">${isNa ? 'No Aplica' : count > 0 ? `${count} archivo(s)` : 'Vacío'}</span>
+                  ${f?.url ? `<a href="${esc(f.url)}" target="_blank" onclick="event.stopPropagation()" class="text-blue-700 font-semibold hover:underline">Drive ↗</a>` : ''}
+                </div>
+              </div>
+              ${filesMarkup}
+              ${isNa && f.na_reason ? `<div class="text-[11px] text-slate-500 italic">Motivo N/A: ${esc(f.na_reason)}</div>` : ''}
+            </div>`;
+        })
+        .join('');
+
+      return `
+        <div data-group-cat="${esc(g.cat)}" onclick="selectEvidenceGroup('${esc(g.cat)}','${esc(idUnico)}')" class="rounded-2xl p-3 space-y-2 transition-all cursor-pointer ${
+          isGrpHi ? 'border-2 border-blue-600 bg-blue-50/35 ring-4 ring-blue-500/15 shadow-md' : 'border border-slate-200/80 bg-white'
+        }">
+          <div class="flex items-center justify-between gap-2 px-1">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="px-2 py-0.5 rounded-md text-[11px] font-bold ${CAT_BADGES[g.cat] || 'bg-slate-100 text-slate-700'}">${esc(g.cat)}</span>
+              <span class="group-selected-badge ${isGrpHi ? '' : 'hidden'} px-2 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold">Grupo seleccionado</span>
+            </div>
+            <span class="text-[11px] font-bold ${doneCat === g.items.length ? 'text-emerald-700' : 'text-slate-500'} tabular-nums">${doneCat}/${g.items.length} completado(s)</span>
+          </div>
+          <div class="space-y-2">${cardsHtml}</div>
+        </div>`;
+    })
+    .join('');
+
+  requestAnimationFrame(() => {
+    if (focusCategory) {
+      const grpEl = document.querySelector(`#drawerBody [data-group-cat="${CSS.escape(focusCategory)}"]`);
+      if (grpEl) grpEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (highlightKey) {
+      const cardEl = document.querySelector(`#drawerBody [data-folder-key="${CSS.escape(highlightKey)}"]`);
+      if (cardEl) cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else {
+      document.getElementById('drawerBody').scrollTop = 0;
+    }
+  });
+};
+
+window.exportAuditCsv = () => {
+  if (st.subTabs.auditoria_drive === 'silabos') {
+    const hdr = '"Docente";"Codigo";"Curso";"Seccion";"Silabo UPT";"Silabo ICACIT";"Estado"';
+    const lines = st.auditRows.map((r) => {
+      const okU = Number(r.carpetas?.url_silabo_upt?.count || 0) > 0 || !!r.carpetas?.url_silabo_upt?.na;
+      const okI = Number(r.carpetas?.url_silabo_icacit?.count || 0) > 0 || !!r.carpetas?.url_silabo_icacit?.na;
+      const stS = r.estado_general === 'Sin Registro' ? 'Sin Registro' : okU && okI ? 'Completado' : 'Pendiente';
+      return [r.docente, r.codigo, r.curso, r.seccion, okU ? 'OK' : 'Falta', okI ? 'OK' : 'Falta', stS]
+        .map((v) => `"${String(v).replace(/"/g, '""')}"`)
+        .join(';');
+    });
+    const blob = new Blob(['\uFEFF' + hdr + '\r\n' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `silabos_${semesterSel.value}.csv`;
+    a.click();
+    return;
+  }
+
+  const cols = getVisibleMatrixCols();
+  const hdr = ['Docente', 'Codigo', 'Curso', 'Seccion', 'Estado', ...cols.map((c) => c.etiqueta_corta)].map((x) => `"${x}"`).join(';');
+  const lines = st.auditRows.map((r) => {
+    const vals = [
+      r.docente,
+      r.codigo,
+      r.curso,
+      r.seccion,
+      getAuditRowStatus(r),
+      ...cols.map((c) => {
+        const f = r.carpetas?.[c.key];
+        if (f?.na) return 'N/A';
+        return Number(f?.count || 0) > 0 ? 'OK' : 'Falta';
+      })
+    ];
+    return vals.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';');
+  });
+  const blob = new Blob(['\uFEFF' + hdr + '\r\n' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `matriz_${st.matrixScope}_${semesterSel.value}.csv`;
+  a.click();
+};
+
+let adminDrawerHideTimer = null;
+function showAdminSlideDrawer() {
+  if (adminDrawerHideTimer) {
+    clearTimeout(adminDrawerHideTimer);
+    adminDrawerHideTimer = null;
+  }
+  const bd = document.getElementById('drawerBackdrop');
+  const dr = document.getElementById('slideDrawer');
+  bd.classList.remove('hidden');
+  dr.classList.remove('hidden');
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      bd.classList.remove('opacity-0');
+      dr.classList.remove('translate-x-full');
+    });
+  });
+}
+
+// ---- Drawer & Export ----
+window.openStatusDrawer = (statusFilter, title) => {
+  st.drawerStatus = statusFilter;
+  st.drawerTitle = title || 'Detalle';
+  document.getElementById('drawerFilterRow').classList.remove('hidden');
+  document.getElementById('drawerTitle').textContent = st.drawerTitle;
+  document.getElementById('drawerSubtitle').textContent = `${semesterSel.value} · ${reportTypeSel.options[reportTypeSel.selectedIndex].text}`;
+  showAdminSlideDrawer();
+  renderDrawerPills();
+  renderDrawerBody();
+};
+
+window.closeDrawer = () => {
+  st.activeEvidenceCell = null;
+  syncMatrixSelectionHighlight();
+  const bd = document.getElementById('drawerBackdrop');
+  const dr = document.getElementById('slideDrawer');
+  bd.classList.add('opacity-0');
+  dr.classList.add('translate-x-full');
+  if (adminDrawerHideTimer) clearTimeout(adminDrawerHideTimer);
+  adminDrawerHideTimer = setTimeout(() => {
+    bd.classList.add('hidden');
+    dr.classList.add('hidden');
+    adminDrawerHideTimer = null;
+  }, 280);
+};
+
+window.toggleDrawerWidth = () => {
+  const drawer = document.getElementById('slideDrawer');
+  const btn = document.getElementById('drawerExpandBtn');
+  if (!drawer) return;
+  st.drawerWide = !st.drawerWide;
+  drawer.style.width = st.drawerWide ? 'min(780px, 72vw)' : '560px';
+  if (btn) btn.textContent = st.drawerWide ? '⤡ Normal' : '⤢ Ampliar';
+};
+
+function initAdminDrawerResize() {
+  const drawer = document.getElementById('slideDrawer');
+  const handle = document.getElementById('drawerResizeHandle');
+  if (!drawer || !handle) return;
+  handle.addEventListener('mousedown', (e) => {
+    e.preventDefault();
+    const onMove = (ev) => {
+      const maxW = Math.min(820, Math.floor(window.innerWidth * 0.72));
+      const nextW = Math.min(Math.max(420, window.innerWidth - ev.clientX), maxW);
+      drawer.style.width = `${nextW}px`;
+    };
+    const onUp = () => {
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      document.body.style.userSelect = '';
+    };
+    document.body.style.userSelect = 'none';
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  });
+}
+
+function renderDrawerPills() {
+  document.getElementById('drawerStatusPills').innerHTML = ['Todos', 'Completado', 'Pendiente', 'Sin Registro']
+    .map((o) => `<button type="button" onclick="st.drawerStatus='${o}';renderDrawerPills();renderDrawerBody();" class="px-2 py-1 rounded-lg font-semibold ${st.drawerStatus === o ? 'bg-[#1D4ED8] text-white' : 'bg-slate-100 text-slate-600'}">${o}</button>`)
+    .join('');
+}
+
+window.renderDrawerBody = () => {
+  const q = (document.getElementById('drawerSearch').value || '').trim().toLowerCase();
+  const list = st.rows.filter((r) => (st.drawerStatus === 'Todos' || r.estado === st.drawerStatus) && (!q || `${r.docente} ${r.curso} ${r.codigo}`.toLowerCase().includes(q)));
+  document.getElementById('drawerBody').innerHTML = list.length
+    ? list
+        .map(
+          (r) => `
+          <div class="p-3.5 rounded-xl border border-slate-200/80 bg-[#F7F9FC] flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="font-bold text-slate-900 truncate">${esc(r.codigo)} · ${esc(r.curso)} (Sec. ${esc(r.seccion)})</div>
+              <div class="text-[11px] text-slate-500 truncate mt-0.5">${esc(r.docente)}</div>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              ${statusBadge(r.estado)}
+              ${r.drive_file_url ? `<a href="${esc(r.drive_file_url)}" target="_blank" class="text-blue-700 font-semibold hover:underline">Drive ↗</a>` : ''}
+            </div>
+          </div>`
+        )
+        .join('')
+    : `<div class="p-6 text-center text-slate-500">Sin resultados.</div>`;
+};
+
+document.getElementById('export-btn').addEventListener('click', () => {
+  const rows = getFilteredRows();
+  const lines = ['"Docente";"Codigo";"Curso";"Seccion";"Estado";"Drive_URL"'];
+  rows.forEach((r) => {
+    lines.push([r.docente, r.codigo, r.curso, r.seccion, r.estado, r.drive_file_url || ''].map((x) => `"${String(x).replace(/"/g, '""')}"`).join(';'));
+  });
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `reporte_${reportTypeSel.value}_${semesterSel.value}.csv`;
+  a.click();
+});
+
+document.getElementById('load-report-btn').addEventListener('click', loadAllData);
+semesterSel.addEventListener('change', () => {
+  loadAllData();
+  loadDetailedAuditData();
+  if (st.section === 'historial' && document.getElementById('historySemesterOnly')?.checked) {
+    loadHistoryCalendar(true);
+  }
+});
+reportTypeSel.addEventListener('change', loadAllData);
+
+// ---- Calendario e Historial de Actualizaciones ----
+const HISTORY_CAT_META = {
+  informe: { label: 'Informe', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  drive: { label: 'Drive', cls: 'bg-teal-50 text-teal-700 border-teal-200' },
+  usuario: { label: 'Usuario', cls: 'bg-blue-50 text-blue-700 border-blue-200' },
+  carga: { label: 'Carga', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
+  importacion: { label: 'Importación', cls: 'bg-amber-50 text-amber-800 border-amber-200' },
+  seguridad: { label: 'Seguridad', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
+  semestre: { label: 'Semestre', cls: 'bg-purple-50 text-purple-700 border-purple-200' },
+  curso: { label: 'Curso', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
+  config: { label: 'Config', cls: 'bg-slate-100 text-slate-700 border-slate-200' }
+};
+
+function getLimaTodayStr() {
+  const lima = new Date(Date.now() - 5 * 60 * 60 * 1000);
+  return lima.toISOString().slice(0, 10);
+}
+
+function formatLimaDateTime(iso) {
+  try {
+    const dt = new Date(iso);
+    const fecha = dt.toLocaleDateString('es-PE', { timeZone: 'America/Lima', day: '2-digit', month: 'short', year: 'numeric' });
+    const hora = dt.toLocaleTimeString('es-PE', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit', hour12: false });
+    return { fecha, hora };
+  } catch {
+    return { fecha: String(iso || '').slice(0, 10), hora: '' };
+  }
+}
+
+window.setHistoryActorFilter = (rol) => {
+  st.history.actorRol = rol || '';
+  document.querySelectorAll('.hactor-btn').forEach((btn) => {
+    const act = btn.dataset.hactor === st.history.actorRol;
+    btn.className = act
+      ? 'hactor-btn px-3 py-1.5 rounded-lg bg-white text-slate-900 shadow-xs text-xs font-semibold transition-all'
+      : 'hactor-btn px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 text-xs font-semibold transition-all';
+  });
+  loadHistoryCalendar(true);
+};
+
+window.shiftHistoryMonth = (delta) => {
+  const base = st.history.month || getLimaTodayStr().slice(0, 7);
+  const [y, m] = base.split('-').map(Number);
+  const d = new Date(Date.UTC(y, (m - 1) + delta, 1));
+  st.history.month = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  st.history.selectedDate = null;
+  loadHistoryCalendar(true);
+};
+
+window.jumpHistoryToday = () => {
+  const today = getLimaTodayStr();
+  st.history.month = today.slice(0, 7);
+  window.selectHistoryDate(today, true);
+};
+
+window.selectHistoryDate = (dateStr, openDrawer = true) => {
+  st.history.selectedDate = dateStr || null;
+  if (openDrawer) openHistoryDrawer();
+  loadHistoryCalendar(true);
+};
+
+window.openAllHistoryDrawer = () => {
+  st.history.selectedDate = null;
+  openHistoryDrawer();
+  loadHistoryCalendar(true);
+};
+
+window.syncHistorySearch = (val) => {
+  const top = document.getElementById('historySearchInput');
+  const drw = document.getElementById('historyDrawerSearch');
+  if (top && top.value !== val) top.value = val;
+  if (drw && drw.value !== val) drw.value = val;
+  renderHistoryTimeline();
+};
+
+function openHistoryDrawer() {
+  const bd = document.getElementById('historyDrawerBackdrop');
+  const dr = document.getElementById('historyDayDrawer');
+  if (!bd || !dr) return;
+  bd.classList.remove('hidden');
+  dr.classList.remove('hidden');
+  requestAnimationFrame(() => {
+    bd.classList.remove('opacity-0');
+    dr.classList.remove('translate-x-full');
+  });
+}
+
+window.closeHistoryDrawer = () => {
+  const bd = document.getElementById('historyDrawerBackdrop');
+  const dr = document.getElementById('historyDayDrawer');
+  if (!bd || !dr || dr.classList.contains('hidden')) return;
+  bd.classList.add('opacity-0');
+  dr.classList.add('translate-x-full');
+  setTimeout(() => {
+    bd.classList.add('hidden');
+    dr.classList.add('hidden');
+  }, 280);
+};
+
+window.toggleHistoryDrawerWidth = () => {
+  const dr = document.getElementById('historyDayDrawer');
+  const btn = document.getElementById('historyDrawerExpandBtn');
+  if (!dr) return;
+  const isWide = dr.dataset.wide === '1';
+  dr.dataset.wide = isWide ? '0' : '1';
+  dr.style.width = isWide ? '620px' : '920px';
+  if (btn) btn.textContent = isWide ? '⤢ Ampliar' : '⤡ Reducir';
+};
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') closeHistoryDrawer();
+});
+
+async function loadHistoryCalendar(keepExisting) {
+  const today = getLimaTodayStr();
+  if (!st.history.month) st.history.month = today.slice(0, 7);
+  if (!keepExisting && st.history.calendarDays.length && st.history.events.length) {
+    renderHistoryCalendar();
+    renderHistoryTimeline();
+    return;
+  }
+
+  const cat = document.getElementById('historyCategorySelect')?.value || '';
+  const semOnly = document.getElementById('historySemesterOnly')?.checked;
+  const params = new URLSearchParams({ month: st.history.month, limit: '200' });
+  if (st.history.selectedDate) params.set('date', st.history.selectedDate);
+  if (st.history.actorRol) params.set('actor_rol', st.history.actorRol);
+  if (cat) params.set('categoria', cat);
+  if (semOnly && semesterSel?.value) params.set('semestre', semesterSel.value);
+
+  const listEl = document.getElementById('historyEventsList');
+  if (listEl) listEl.innerHTML = '<div class="p-8 text-center text-xs text-slate-400">Cargando calendario e historial...</div>';
+
+  try {
+    const res = await fetch(`/api/admin/history?${params.toString()}`);
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json.message || 'No se pudo cargar el historial.');
+    st.history.calendarDays = json.calendarDays || [];
+    st.history.events = json.events || [];
+    const badge = document.getElementById('navHistoryBadge');
+    if (badge) {
+      const monthTotal = st.history.calendarDays.reduce((acc, d) => acc + Number(d.total || 0), 0);
+      badge.textContent = String(monthTotal);
+    }
+    renderHistoryCalendar();
+    renderHistoryTimeline();
+  } catch (err) {
+    if (listEl) listEl.innerHTML = `<div class="p-8 text-center text-xs text-rose-600">${esc(err.message)}</div>`;
+  }
+}
+window.loadHistoryCalendar = loadHistoryCalendar;
+
+function renderHistoryCalendar() {
+  const monthStr = st.history.month || getLimaTodayStr().slice(0, 7);
+  const [year, month] = monthStr.split('-').map(Number);
+  const monthDate = new Date(Date.UTC(year, month - 1, 15));
+  const rawMonth = monthDate.toLocaleDateString('es-PE', { timeZone: 'UTC', month: 'long' });
+  const label = `${rawMonth.charAt(0).toUpperCase() + rawMonth.slice(1)} ${year}`;
+  const labelEl = document.getElementById('historyMonthLabel');
+  if (labelEl) labelEl.textContent = label;
+
+  const clearBtn = document.getElementById('clearHistoryDateBtn');
+  if (clearBtn) clearBtn.classList.toggle('hidden', !st.history.selectedDate);
+
+  const dayMap = {};
+  let totalMonth = 0;
+  let adminMonth = 0;
+  let docenteMonth = 0;
+  st.history.calendarDays.forEach((d) => {
+    const key = String(d.fecha).slice(0, 10);
+    dayMap[key] = d;
+    totalMonth += Number(d.total || 0);
+    adminMonth += Number(d.admin_count || 0);
+    docenteMonth += Number(d.docente_count || 0);
+  });
+
+  const sumEl = document.getElementById('historyMonthSummary');
+  if (sumEl) {
+    sumEl.innerHTML = `
+      <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
+        <span class="font-semibold text-slate-700 tabular-nums">${totalMonth}</span>
+        <span class="text-slate-500">eventos</span>
+      </div>
+      <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50/70 border border-blue-200/70 text-xs">
+        <span class="w-2 h-2 rounded-full bg-blue-600"></span>
+        <span class="font-semibold text-blue-700 tabular-nums">${adminMonth}</span>
+        <span class="text-blue-700">Admin</span>
+      </div>
+      <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50/70 border border-emerald-200/70 text-xs">
+        <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+        <span class="font-semibold text-emerald-700 tabular-nums">${docenteMonth}</span>
+        <span class="text-emerald-700">Docentes</span>
+      </div>
+    `;
+  }
+
+  const firstDay = new Date(Date.UTC(year, month - 1, 1));
+  const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const startOffset = (firstDay.getUTCDay() + 6) % 7; // Lunes = 0
+  const todayStr = getLimaTodayStr();
+
+  const cells = [];
+  for (let i = 0; i < startOffset; i++) {
+    cells.push('<div class="min-h-[96px] sm:min-h-[112px] rounded-2xl bg-slate-50/50 border border-dashed border-slate-200/60"></div>');
+  }
+  for (let day = 1; day <= daysInMonth; day++) {
+    const dateKey = `${monthStr}-${String(day).padStart(2, '0')}`;
+    const info = dayMap[dateKey];
+    const total = Number(info?.total || 0);
+    const adminCnt = Number(info?.admin_count || 0);
+    const docCnt = Number(info?.docente_count || 0);
+    const impCnt = Number(info?.categorias?.importacion || 0);
+    const drvCnt = Number(info?.categorias?.drive || 0);
+    const isSel = st.history.selectedDate === dateKey;
+    const isToday = todayStr === dateKey;
+
+    let cellCls = 'border-slate-200/75 bg-white hover:border-blue-300 hover:bg-blue-50/20';
+    if (isSel) cellCls = 'border-blue-500 ring-2 ring-blue-500/20 bg-blue-50/60 shadow-xs';
+    else if (total > 0) cellCls = 'border-slate-200/90 bg-slate-50/50 hover:border-blue-300 hover:bg-blue-50/35';
+
+    const badges = [];
+    if (adminCnt > 0) {
+      badges.push(`<div class="px-2 py-0.5 rounded-lg bg-blue-50 border border-blue-200/70 text-blue-700 text-[10px] font-medium flex items-center gap-1.5 truncate"><span class="w-1.5 h-1.5 rounded-full bg-blue-600 shrink-0"></span><span class="truncate">${adminCnt} Admin</span></div>`);
+    }
+    if (docCnt > 0) {
+      badges.push(`<div class="px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-[10px] font-medium flex items-center gap-1.5 truncate"><span class="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0"></span><span class="truncate">${docCnt} Docente${docCnt > 1 ? 's' : ''}</span></div>`);
+    }
+    if (impCnt > 0) {
+      badges.push(`<div class="px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-200/80 text-amber-800 text-[10px] font-medium flex items-center gap-1.5 truncate"><span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span><span class="truncate">${impCnt} Importación</span></div>`);
+    } else if (drvCnt > 0 && badges.length < 3) {
+      badges.push(`<div class="px-2 py-0.5 rounded-lg bg-teal-50 border border-teal-200/70 text-teal-700 text-[10px] font-medium flex items-center gap-1.5 truncate"><span class="w-1.5 h-1.5 rounded-full bg-teal-500 shrink-0"></span><span class="truncate">${drvCnt} Drive</span></div>`);
+    }
+
+    const countBadgeCls = isSel
+      ? 'bg-blue-600 text-white'
+      : 'bg-blue-50 text-blue-700 border border-blue-200/80';
+
+    cells.push(`
+      <button type="button" onclick="selectHistoryDate('${dateKey}', true)"
+        class="min-h-[96px] sm:min-h-[112px] rounded-2xl border ${cellCls} p-2.5 flex flex-col justify-between items-stretch text-left transition-all cursor-pointer group">
+        <div class="flex items-center justify-between gap-1">
+          <span class="text-xs sm:text-sm font-semibold tabular-nums ${isToday ? 'px-2 py-0.5 rounded-lg bg-blue-600 text-white shadow-2xs' : (isSel ? 'text-blue-700' : 'text-slate-700 group-hover:text-blue-700')}">${day}</span>
+          ${total > 0 ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${countBadgeCls} tabular-nums">${total}</span>` : ''}
+        </div>
+        <div class="space-y-1 mt-1.5">
+          ${badges.slice(0, 3).join('')}
+        </div>
+      </button>
+    `);
+  }
+
+  const grid = document.getElementById('historyCalendarGrid');
+  if (grid) grid.innerHTML = cells.join('');
+}
+
+function getFilteredHistoryEvents() {
+  const q = (document.getElementById('historySearchInput')?.value || '').trim().toLowerCase();
+  return q
+    ? st.history.events.filter((ev) =>
+        `${ev.resumen} ${ev.actor_nombre} ${ev.actor_usuario || ''} ${ev.entidad_id || ''} ${ev.semestre || ''} ${ev.categoria}`
+          .toLowerCase()
+          .includes(q)
+      )
+    : st.history.events;
+}
+
+const HISTORY_ENTITY_LABELS = {
+  informe_prueba_entrada: 'Prueba de Entrada',
+  informe_portafolio_unidad: 'Portafolio de Unidad',
+  informe_documentacion_portafolio: 'Documentación Drive (45)',
+  informe_final_curso: 'Informe Final',
+  docPortfolio: 'Evidencias Drive (45)',
+  entryTest: 'Prueba de Entrada',
+  finalReport: 'Informe Final',
+  docentes: 'Usuario / Docente',
+  carga_academica: 'Carga Académica',
+  semestres: 'Semestres',
+  cursos: 'Cursos',
+  app_config: 'Configuración Drive'
+};
+
+function getHistoryCategoryIcon(cat) {
+  switch (cat) {
+    case 'importacion':
+      return '<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>';
+    case 'drive':
+      return '<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h5l2 2h7a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg>';
+    case 'usuario':
+      return '<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>';
+    case 'seguridad':
+      return '<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>';
+    case 'carga':
+      return '<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path stroke-linecap="round" d="M8 2v4M16 2v4M3 10h18"/></svg>';
+    default:
+      return '<svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>';
+  }
+}
+
+function historyActorAvatar(nombre, rol) {
+  const init = initials(nombre);
+  if (rol === 'admin') {
+    return `
+      <div class="relative w-10 h-10 rounded-full bg-gradient-to-br from-blue-50 to-indigo-100 text-blue-700 border border-blue-200/90 font-semibold text-xs flex items-center justify-center shrink-0">
+        ${esc(init)}
+        <span title="Administrador" class="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-blue-600 text-white border-2 border-white flex items-center justify-center">
+          <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 4v5c0 5-3.5 8-7 9-3.5-1-7-4-7-9V7l7-4z"/></svg>
+        </span>
+      </div>`;
+  }
+  if (rol === 'docente') {
+    return `
+      <div class="relative w-10 h-10 rounded-full bg-gradient-to-br from-emerald-50 to-teal-100 text-teal-800 border border-teal-200/80 font-semibold text-xs flex items-center justify-center shrink-0">
+        ${esc(init)}
+        <span title="Docente" class="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-emerald-600 text-white border-2 border-white flex items-center justify-center">
+          <svg class="w-2.5 h-2.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+        </span>
+      </div>`;
+  }
+  return `
+    <div class="w-10 h-10 rounded-full bg-slate-100 text-slate-600 border border-slate-200 font-semibold text-xs flex items-center justify-center shrink-0">
+      ${esc(init)}
+    </div>`;
+}
+
+function formatReadableSummary(ev) {
+  let txt = String(ev.resumen || '');
+  if (txt.startsWith('Drive: sync_drive · ')) txt = txt.replace('Drive: sync_drive · ', 'Sincronizó carpetas en Drive · ');
+  else if (txt.startsWith('Drive: delete_file · ')) txt = txt.replace('Drive: delete_file · ', 'Eliminó archivo en Drive · ');
+  else if (txt.startsWith('Drive: upload_file · ')) txt = txt.replace('Drive: upload_file · ', 'Subió evidencia a Drive · ');
+  else if (txt.startsWith('Drive: init_folders · ')) txt = txt.replace('Drive: init_folders · ', 'Inicializó 45 carpetas Drive · ');
+  else if (txt.startsWith('Drive: toggle_na · ')) txt = txt.replace('Drive: toggle_na · ', 'Actualizó estado No Aplica · ');
+  else if (txt.startsWith('Drive: admin_generate_folders · ')) txt = txt.replace('Drive: admin_generate_folders · ', 'Generó carpetas Drive · ');
+  else if (txt.startsWith('Drive: simulate_drive_upload · ')) txt = txt.replace('Drive: simulate_drive_upload · ', 'Registró evidencia · ');
+  return txt;
+}
+
+window.renderHistoryTimeline = () => {
+  const events = getFilteredHistoryEvents();
+  const titleEl = document.getElementById('historyTimelineTitle');
+  const subEl = document.getElementById('historyTimelineSubtitle');
+  const countEl = document.getElementById('historyTimelineCount');
+  const listEl = document.getElementById('historyEventsList');
+
+  if (st.history.selectedDate) {
+    const [y, m, d] = st.history.selectedDate.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+    const pretty = dt.toLocaleDateString('es-PE', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    if (titleEl) titleEl.textContent = pretty.charAt(0).toUpperCase() + pretty.slice(1);
+    if (subEl) subEl.textContent = 'Actualizaciones registradas en esta fecha';
+  } else {
+    if (titleEl) titleEl.textContent = 'Últimos cambios registrados';
+    if (subEl) subEl.textContent = 'Historial cronológico de administrador y docentes';
+  }
+  if (countEl) countEl.textContent = `${events.length} evento${events.length === 1 ? '' : 's'}`;
+
+  if (!listEl) return;
+  if (!events.length) {
+    listEl.innerHTML = '<div class="p-10 text-center text-xs text-slate-400">No hay cambios registrados con los filtros seleccionados.</div>';
+    return;
+  }
+
+  listEl.innerHTML = events
+    .map((ev) => {
+      const { fecha, hora } = formatLimaDateTime(ev.created_at);
+      const cat = HISTORY_CAT_META[ev.categoria] || { label: ev.categoria || 'Sistema', cls: 'bg-slate-100 text-slate-700 border-slate-200' };
+      const rolBadge =
+        ev.actor_rol === 'admin'
+          ? '<span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 text-[10px] font-medium">Admin</span>'
+          : ev.actor_rol === 'docente'
+          ? '<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-medium">Docente</span>'
+          : '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-medium">Sistema</span>';
+      const entityLabel = HISTORY_ENTITY_LABELS[ev.entidad_tipo] || ev.entidad_tipo || '';
+      const cleanSummary = formatReadableSummary(ev);
+      const courseMatch = String(ev.entidad_id || '').match(/^(20\d{2}-[12]-[A-Z0-9-]+-[A-Z])(?:-(?:I|II|III))?$/i);
+      const courseId = courseMatch ? courseMatch[1] : null;
+      const courseSem = ev.semestre || (courseId ? courseId.slice(0, 6) : '');
+
+      return `
+        <div class="p-3.5 rounded-2xl bg-white border border-slate-200/75 hover:border-blue-200 hover:shadow-xs transition-all flex items-start gap-3">
+          ${historyActorAvatar(ev.actor_nombre, ev.actor_rol)}
+          <div class="min-w-0 flex-1 space-y-1.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-semibold text-slate-700 truncate">${esc(ev.actor_nombre)}</div>
+                <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                  ${rolBadge}
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-medium ${cat.cls}">
+                    ${getHistoryCategoryIcon(ev.categoria)}
+                    <span>${esc(cat.label)}</span>
+                  </span>
+                  ${ev.semestre ? `<span class="px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-medium">${esc(ev.semestre)}</span>` : ''}
+                </div>
+              </div>
+              <div class="text-right shrink-0 tabular-nums px-2 py-1 rounded-xl bg-slate-50 border border-slate-200/60">
+                <div class="text-[11px] font-semibold text-slate-700">${esc(hora)}</div>
+                <div class="text-[10px] text-slate-400">${esc(fecha)}</div>
+              </div>
+            </div>
+            <div class="text-[13px] font-normal text-slate-700 leading-snug">${esc(cleanSummary)}</div>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+              ${ev.entidad_id ? `<div class="text-[11px] text-slate-400 flex items-center gap-1.5"><span>${esc(entityLabel)}</span><span>·</span><span class="font-mono text-slate-500">${esc(ev.entidad_id)}</span></div>` : '<div></div>'}
+              ${courseId ? `<button type="button" onclick="inspectCourseFromHistory('${esc(courseId)}','${esc(courseSem)}')" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-[11px] font-medium transition-colors shrink-0">Ver avance y carpetas →</button>` : ''}
+            </div>
+          </div>
+        </div>
+      `;
+    })
+    .join('');
+};
+
+window.setDefaultSemestreFromSelect = async () => {
+  const codigo = document.getElementById('cargaSemestreSelect')?.value;
+  if (!codigo) return;
+  try {
+    const res = await fetch('/api/admin/default-semestre', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ codigo })
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json.message || 'No se pudo definir como predeterminado.');
+    st.defaultSemestre = json.defaultSemestre;
+    await loadCargaAdmin();
+    await loadHistoryCalendar(true);
+    Swal.fire({ icon: 'success', title: `Semestre ${codigo} predeterminado`, text: 'El Portal Docente y Panel Admin abrirán en este periodo automáticamente.', timer: 2000, showConfirmButton: false });
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'Error', text: err.message });
+  }
+};
+
+window.inspectCourseFromHistory = async (courseIdUnico, sem) => {
+  const targetSem = sem || courseIdUnico.slice(0, 6) || st.defaultSemestre || '2026-2';
+  try {
+    if (!st.auditRows.length || st.auditRowsLoadedSem !== targetSem || !st.auditRows.some((r) => r.id_unico === courseIdUnico)) {
+      const res = await fetch(`/api/reports/detailed?semestre=${encodeURIComponent(targetSem)}`).then((r) => r.json());
+      if (res.success) {
+        st.auditCatalog = res.catalog || [];
+        st.auditRows = res.data || [];
+        st.auditRowsLoadedSem = targetSem;
+      }
+    }
+    const found = st.auditRows.find((r) => r.id_unico === courseIdUnico);
+    if (!found) {
+      Swal.fire({ icon: 'info', title: 'Sin carpeta generada aún', text: `El curso ${courseIdUnico} aún no tiene registro de evidencias en ${targetSem}.` });
+      return;
+    }
+    window.openEvidenceDrawer(courseIdUnico, null, null);
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'No se pudo cargar el curso', text: err.message });
+  }
+};
+
+window.openOfficialPdfReport = () => {
+  const sem = semesterSel.value || st.defaultSemestre || '2026-2';
+  const repLabel = reportTypeSel.options[reportTypeSel.selectedIndex]?.text || 'Reporte de Cumplimiento';
+  const rows = [...getFilteredRows()].sort((a, b) => compareValues(a.docente, b.docente, 'asc') || compareValues(a.codigo, b.codigo, 'asc'));
+  const total = rows.length;
+  const done = rows.filter((r) => r.estado === 'Completado').length;
+  const pend = rows.filter((r) => r.estado === 'Pendiente').length;
+  const none = total - done - pend;
+  const pct = total ? ((done / total) * 100).toFixed(1) : '0.0';
+  const nowStr = new Date().toLocaleString('es-PE', { timeZone: 'America/Lima', dateStyle: 'long', timeStyle: 'short' });
+
+  const moduleRows = (st.moduleStats || [])
+    .map(
+      (m) => `<tr>
+        <td>${esc(m.label)}</td>
+        <td style="text-align:center;">${m.done} / ${m.total}</td>
+        <td style="text-align:right;font-weight:600;">${m.pct.toFixed(1)}%</td>
+      </tr>`
+    )
+    .join('');
+
+  const detailRows = rows
+    .map((r, i) => {
+      const badgeCls =
+        r.estado === 'Completado'
+          ? 'background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;'
+          : r.estado === 'Pendiente'
+          ? 'background:#fffbeb;color:#b45309;border:1px solid #fde68a;'
+          : 'background:#fff1f2;color:#be123c;border:1px solid #fecdd3;';
+      return `<tr>
+        <td style="text-align:center;color:#64748b;">${i + 1}</td>
+        <td>${esc(r.docente)}</td>
+        <td style="font-family:monospace;font-weight:600;">${esc(r.codigo)}-${esc(r.seccion)}</td>
+        <td>${esc(r.curso)}</td>
+        <td style="text-align:center;">${esc(r.ciclo || '-')}</td>
+        <td style="text-align:center;"><span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:600;${badgeCls}">${esc(r.estado)}</span></td>
+      </tr>`;
+    })
+    .join('');
+
+  const html = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8" />
+    <title>Reporte Oficial EPIS · ${esc(sem)} · ${esc(repLabel)}</title>
+    <style>
+      @page { size: A4; margin: 16mm 14mm; }
+      body { font-family: 'Segoe UI', Arial, sans-serif; color: #1e293b; margin: 0; font-size: 11px; line-height: 1.4; }
+      .header { border-bottom: 2px solid #1d4ed8; padding-bottom: 10px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: flex-end; }
+      .inst { font-size: 10px; color: #475569; text-transform: uppercase; letter-spacing: .06em; font-weight: 600; }
+      h1 { margin: 3px 0 2px; font-size: 16px; color: #0f172a; }
+      .meta { font-size: 10.5px; color: #475569; text-align: right; }
+      .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+      .kpi { border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; background: #f8fafc; }
+      .kpi .lbl { font-size: 9.5px; color: #64748b; text-transform: uppercase; font-weight: 600; }
+      .kpi .val { font-size: 16px; font-weight: 700; color: #0f172a; margin-top: 2px; }
+      h2 { font-size: 12px; color: #1e3a8a; margin: 14px 0 6px; border-left: 3px solid #2563eb; padding-left: 8px; }
+      table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+      th, td { border: 1px solid #e2e8f0; padding: 5px 7px; text-align: left; font-size: 10.5px; }
+      th { background: #f1f5f9; color: #334155; font-weight: 700; }
+      tr:nth-child(even) td { background: #f8fafc; }
+      .footer { margin-top: 28px; display: flex; justify-content: space-between; align-items: flex-end; font-size: 10px; color: #64748b; }
+      .sign { width: 220px; text-align: center; border-top: 1px solid #475569; padding-top: 4px; color: #1e293b; font-weight: 600; }
+    </style></head><body>
+    <div class="header">
+      <div>
+        <div class="inst">Universidad Privada de Tacna · FAING · Escuela Profesional de Ingeniería de Sistemas</div>
+        <h1>Reporte Oficial de Cumplimiento ICACIT</h1>
+        <div style="font-size:11px;color:#334155;">Entregable consultado: <strong>${esc(repLabel)}</strong> · Periodo: <strong>${esc(sem)}</strong></div>
+      </div>
+      <div class="meta">
+        <div>Emitido: ${esc(nowStr)}</div>
+        <div>Responsable: ${esc(st.adminUser?.nombre_completo || 'ADMINISTRADOR EPIS')}</div>
+      </div>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><div class="lbl">Total Secciones</div><div class="val">${total}</div></div>
+      <div class="kpi"><div class="lbl">Completados (${pct}%)</div><div class="val" style="color:#047857;">${done}</div></div>
+      <div class="kpi"><div class="lbl">Pendientes</div><div class="val" style="color:#b45309;">${pend}</div></div>
+      <div class="kpi"><div class="lbl">Sin Registro</div><div class="val" style="color:#be123c;">${none}</div></div>
+    </div>
+    ${moduleRows ? `<h2>Resumen Comparativo del Semestre ${esc(sem)}</h2><table><thead><tr><th>Entregable</th><th style="text-align:center;">Secciones Completadas</th><th style="text-align:right;">Cumplimiento</th></tr></thead><tbody>${moduleRows}</tbody></table>` : ''}
+    <h2>Detalle por Docente y Asignatura (${esc(repLabel)})</h2>
+    <table><thead><tr><th style="text-align:center;width:28px;">#</th><th>Docente</th><th>Código</th><th>Asignatura</th><th style="text-align:center;">Ciclo</th><th style="text-align:center;">Estado</th></tr></thead><tbody>${detailRows || '<tr><td colspan="6" style="text-align:center;">Sin registros</td></tr>'}</tbody></table>
+    <div class="footer">
+      <div>Sistema de Portafolio Académico EPIS · ICACIT</div>
+      <div class="sign">Dirección Académica EPIS</div>
+    </div>
+  </body></html>`;
+
+  const w = window.open('', '_blank', 'width=980,height=760');
+  if (!w) {
+    Swal.fire({ icon: 'warning', title: 'Ventana bloqueada', text: 'Permite las ventanas emergentes en tu navegador para abrir la vista de impresión PDF.' });
+    return;
+  }
+  w.document.open();
+  w.document.write(html);
+  w.document.close();
+  setTimeout(() => {
+    w.focus();
+    w.print();
+  }, 250);
+};
+
+window.exportHistoryCsv = () => {
+  const events = getFilteredHistoryEvents();
+  const lines = ['"Fecha_Hora";"Rol";"Actor";"Categoria";"Accion";"Semestre";"Entidad_ID";"Resumen"'];
+  events.forEach((ev) => {
+    const { fecha, hora } = formatLimaDateTime(ev.created_at);
+    lines.push(
+      [`${fecha} ${hora}`, ev.actor_rol, ev.actor_nombre, ev.categoria, ev.accion, ev.semestre || '', ev.entidad_id || '', ev.resumen]
+        .map((x) => `"${String(x ?? '').replace(/"/g, '""')}"`)
+        .join(';')
+    );
+  });
+  const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `historial_cambios_${st.history.selectedDate || st.history.month || 'epis'}.csv`;
+  a.click();
+};
+
+initAdminDrawerResize();
+checkAdminAuth();

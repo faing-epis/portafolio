@@ -1,163 +1,840 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Reporte de Cumplimiento de Informes</title>
-    
-    <!-- Fuentes de Google (las mismas de tu app principal para consistencia) -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Segoe+UI:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    
-    <!-- Reutilizamos la hoja de estilos de tu aplicación principal -->
-    <link rel="stylesheet" href="style.css">
-
-    <!-- Estilos específicos para el Reporte -->
-    <style>
-        .dashboard-metrics {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-            gap: 24px;
-            margin-top: 32px;
-            margin-bottom: 32px;
-        }
-        .metric-card {
-            background-color: var(--surface-ground);
-            padding: 24px;
-            border-radius: var(--border-radius);
-            text-align: center;
-            border: 1px solid var(--surface-border-light);
-        }
-        .metric-card h3 {
-            margin: 0 0 8px 0;
-            font-size: 1em;
-            color: var(--text-secondary);
-            font-weight: 600;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-        .metric-card .count {
-            font-size: 2.5em;
-            font-weight: 700;
-            color: var(--primary-color);
-        }
-        #report-table-container {
-            overflow-x: auto;
-        }
-        #report-table {
-            width: 100%;
-            border-collapse: collapse;
-            margin-top: 16px;
-        }
-        #report-table th, #report-table td {
-            padding: 12px 16px;
-            text-align: left;
-            border-bottom: 1px solid var(--surface-border-light);
-        }
-        #report-table th {
-            font-weight: 600;
-            font-size: 0.9em;
-            color: var(--text-secondary);
-        }
-        .status-tag {
-            padding: 4px 10px;
-            border-radius: 12px;
-            font-weight: 600;
-            font-size: 0.8em;
-            display: inline-block;
-            text-align: center;
-            min-width: 90px;
-        }
-        .status-completado {
-            background-color: var(--success-bg);
-            color: var(--success-color);
-        }
-        .status-pendiente {
-            background-color: var(--warning-bg);
-            color: var(--warning-color);
-        }
-        .status-sin-registro {
-            background-color: var(--danger-bg);
-            color: var(--danger-color);
-        }
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panel de Administración — EPIS</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="style.css" />
 </head>
-<body>
+<body class="bg-[#F7F9FC] text-slate-800 antialiased">
 
-    <div class="container">
-        <h1>Reporte de Cumplimiento</h1>
-        
-        <div class="form-section" style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end;">
-            <div style="flex-grow: 1; min-width: 200px;">
-                <label for="semester-selector">Seleccione el Semestre</label>
-                <select id="semester-selector">
-                    <option value="2026-2">2026-2</option>
-                    <option value="2026-1">2026-1</option>
-                    <option value="2025-2">2025-2</option>
+  <!-- SPLASH DE CARGA -->
+  <div id="splashScreen" class="fixed inset-0 z-50 bg-[#F7F9FC]/80 backdrop-blur-md flex items-center justify-center transition-opacity duration-300">
+    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xl p-7 w-full max-w-xs text-center space-y-4">
+      <div class="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-blue-700 to-teal-600 text-white flex items-center justify-center shadow-md font-bold">EP</div>
+      <div>
+        <div class="text-sm font-bold text-slate-900">Administración EPIS</div>
+        <p id="splashText" class="text-xs text-slate-500 mt-1">Cargando panel...</p>
+      </div>
+      <div class="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+        <div class="h-full bg-gradient-to-r from-blue-700 to-teal-600 rounded-full splash-bar"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PANTALLA LOGIN ADMINISTRADOR -->
+  <div id="adminLoginGate" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 pb-16">
+    <div class="bg-white rounded-3xl border border-slate-200/90 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.18)] max-w-md w-full overflow-hidden">
+      <div class="relative bg-[#0F294D] px-7 py-7 text-center text-white overflow-hidden">
+        <div class="hero-gradient absolute inset-0"></div>
+        <div class="relative z-10 flex flex-col items-center gap-2.5">
+          <div class="w-12 h-12 rounded-2xl bg-white/15 backdrop-blur-md border border-white/25 text-white flex items-center justify-center font-bold text-base shadow-sm">EP</div>
+          <div>
+            <h1 class="text-lg font-bold tracking-tight text-white">Acceso Administrativo</h1>
+            <p class="text-xs text-blue-100 mt-0.5">EPIS · Portafolio Académico</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-7 sm:p-8 space-y-5 text-xs">
+        <div>
+          <label class="block font-semibold text-slate-600 mb-2">Usuario o correo</label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+            </span>
+            <input id="adminLoginUser" type="text" autocomplete="username" placeholder="admin o correo" class="w-full pl-10 pr-3.5 py-3 rounded-xl bg-[#F7F9FC] border border-slate-200 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-blue-500 focus:bg-white" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block font-semibold text-slate-600 mb-2">Contraseña</label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-3.5 flex items-center text-slate-400">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+            </span>
+            <input id="adminLoginPass" type="password" autocomplete="current-password" placeholder="Contraseña..." class="w-full pl-10 pr-11 py-3 rounded-xl bg-[#F7F9FC] border border-slate-200 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-blue-500 focus:bg-white" />
+            <button id="adminPassToggleBtn" type="button" onclick="toggleAdminPassEye('adminLoginPass', this)" aria-label="Mostrar u ocultar contraseña" title="Mostrar contraseña" class="absolute inset-y-0 right-2.5 px-1.5 flex items-center text-slate-400 hover:text-blue-700 transition-colors">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="adminLoginError" class="text-xs font-medium text-rose-600 text-center min-h-[16px]"></div>
+
+        <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
+          <a href="index.html" class="px-3 py-2 rounded-xl text-xs font-medium text-slate-500 hover:text-blue-700 hover:bg-blue-50/50 transition-colors">
+            ← Portal Docente
+          </a>
+          <button id="adminLoginSubmitBtn" type="button" class="px-6 py-2.5 rounded-xl bg-[#1D4ED8] hover:bg-[#2563EB] text-white text-sm font-semibold shadow-sm transition-colors">
+            Ingresar →
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- APP ADMIN -->
+  <div id="adminAppShell" class="hidden min-h-screen lg:h-screen lg:overflow-hidden flex">
+    <div id="mobileSidebarBackdrop" onclick="toggleMobileSidebar(false)" class="hidden fixed inset-0 z-30 bg-slate-900/25 backdrop-blur-[2px] lg:hidden"></div>
+
+    <!-- SIDEBAR CON ICONOS (UNIFICADO) -->
+    <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 -translate-x-full lg:translate-x-0 lg:sticky lg:top-0 w-64 shrink-0 bg-white border-r border-slate-200/80 transition-all duration-300 ease-in-out h-screen overflow-hidden">
+      <div class="w-64 h-full flex flex-col justify-between">
+      <div class="p-4 space-y-5 overflow-y-auto">
+        <div class="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-teal-500 text-white flex items-center justify-center text-xs font-bold shadow-sm">EP</div>
+            <div>
+              <div class="text-sm font-bold text-slate-900 leading-tight">EPIS · Admin</div>
+              <div class="text-[11px] text-slate-400">Portafolio Académico</div>
+            </div>
+          </div>
+          <button onclick="toggleSidebar(false)" title="Ocultar menú" class="hidden lg:inline-flex p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 19l-7-7 7-7m8 14l-7-7 7-7"/></svg>
+          </button>
+          <button onclick="toggleMobileSidebar(false)" class="lg:hidden p-1.5 rounded-lg text-slate-400">✕</button>
+        </div>
+
+        <nav class="space-y-5">
+          <div class="space-y-1.5">
+            <div class="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">Reportes</div>
+            <button onclick="switchSection('cumplimiento')" data-sec="cumplimiento" class="sec-nav w-full text-left px-3 py-2.5 rounded-xl bg-blue-600 text-white transition-all flex items-center justify-between gap-2">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <span class="text-sm shrink-0">📊</span>
+                <span class="text-[13px] font-semibold truncate">Cumplimiento</span>
+              </span>
+              <span id="navCoursesBadge" class="tabular-nums text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-white/20">0</span>
+            </button>
+            <button onclick="switchSection('auditoria_drive')" data-sec="auditoria_drive" class="sec-nav w-full text-left px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-50 transition-all flex items-center justify-between gap-2">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <span class="text-sm shrink-0">📑</span>
+                <span class="text-[13px] font-semibold truncate">Evidencias y Sílabos</span>
+              </span>
+              <span class="tabular-nums text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-teal-50 text-teal-700">45</span>
+            </button>
+            <button onclick="switchSection('historial')" data-sec="historial" class="sec-nav w-full text-left px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-50 transition-all flex items-center justify-between gap-2">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <span class="text-sm shrink-0">📅</span>
+                <span class="text-[13px] font-semibold truncate">Calendario e Historial</span>
+              </span>
+              <span id="navHistoryBadge" class="tabular-nums text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-indigo-50 text-indigo-700">·</span>
+            </button>
+          </div>
+
+          <div class="space-y-1.5 pt-3 border-t border-slate-100">
+            <div class="px-2 text-[10px] font-bold uppercase tracking-wider text-slate-400">Gestión</div>
+            <button onclick="switchSection('usuarios')" data-sec="usuarios" class="sec-nav w-full text-left px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-50 transition-all flex items-center justify-between gap-2">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <span class="text-sm shrink-0">👥</span>
+                <span class="text-[13px] font-semibold truncate">Usuarios y Docentes</span>
+              </span>
+              <span id="navUsersBadge" class="tabular-nums text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700">0</span>
+            </button>
+            <button onclick="switchSection('gestion_drive')" data-sec="gestion_drive" class="sec-nav w-full text-left px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-50 transition-all flex items-center justify-between gap-2">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <span class="text-sm shrink-0">🗓️</span>
+                <span class="text-[13px] font-semibold truncate">Carga Académica</span>
+              </span>
+              <span id="navCargaBadge" class="tabular-nums text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600">0</span>
+            </button>
+          </div>
+        </nav>
+      </div>
+
+      <div class="p-4 border-t border-slate-200/80 bg-white space-y-2.5">
+        <a href="index.html" class="flex items-center justify-center gap-2 w-full py-2 px-3 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 text-xs font-semibold transition-colors">
+          ↗ Ir al Portal Docente
+        </a>
+        <div class="flex items-center gap-2.5 pt-1">
+          <div id="adminAvatarInitials" class="w-8 h-8 rounded-full bg-blue-50 text-blue-700 font-bold text-xs flex items-center justify-center border border-blue-200/80">AD</div>
+          <div class="min-w-0 flex-1">
+            <div id="adminDisplayName" class="text-xs font-semibold text-slate-800 truncate">Administrador</div>
+            <div class="text-[10px] text-emerald-700 font-medium">● Sesión activa</div>
+          </div>
+        </div>
+        <button onclick="adminLogout()" type="button" class="w-full py-1.5 px-3 rounded-xl border border-slate-200 text-xs font-medium text-slate-600 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 transition-colors">
+          Cerrar sesión
+        </button>
+      </div>
+      </div>
+    </aside>
+
+    <!-- CONTENIDO PRINCIPAL -->
+    <div class="flex-1 min-w-0 flex flex-col lg:h-full lg:overflow-y-auto">
+      <header class="bg-white border-b border-slate-200/80 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <button onclick="toggleMobileSidebar(true)" class="lg:hidden p-2 rounded-lg bg-slate-100 text-slate-700 shrink-0">☰</button>
+          <button id="showSidebarBtn" onclick="toggleSidebar(true)" class="hidden p-2 rounded-lg bg-slate-100 text-slate-700 shrink-0">☰</button>
+          <div>
+            <h1 id="viewTitle" class="text-base sm:text-lg font-bold tracking-tight text-slate-900">Cumplimiento de Informes</h1>
+            <p id="viewSubtitle" class="text-xs text-slate-500">Seguimiento general, evidencias, usuarios y carga académica</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div class="flex items-center gap-3 px-3.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs tabular-nums">
+            <span><strong id="heroTotalCourses" class="text-slate-900">--</strong> secciones</span>
+            <span class="text-slate-300">·</span>
+            <span class="text-teal-700 font-bold"><span id="heroCompletionPct">--%</span> listo</span>
+            <span class="text-slate-300">·</span>
+            <span><strong id="heroTeachersCount" class="text-slate-900">--</strong> docentes</span>
+          </div>
+          <select id="semester-selector" aria-label="Semestre" class="px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-xs font-semibold text-blue-700 focus:outline-none cursor-pointer">
+            <option value="2026-2" selected>Semestre 2026-2</option>
+            <option value="2026-1">Semestre 2026-1</option>
+            <option value="2025-2">Semestre 2025-2</option>
+          </select>
+        </div>
+      </header>
+
+      <main class="p-4 sm:p-6 space-y-5 w-full">
+        <!-- TABULADOR + FILTRO CONTEXTO DE CUMPLIMIENTO -->
+        <section id="cumplimientoTabBar" class="bg-white rounded-2xl border border-slate-200/80 px-4 py-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3 shadow-xs">
+          <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl w-fit">
+            <button onclick="switchSubTab('cumplimiento', 'panorama')" data-subtab="panorama" class="subtab px-3.5 py-1.5 rounded-lg bg-white text-slate-900 shadow-xs text-xs font-semibold transition-all">Panorama General</button>
+            <button onclick="switchSubTab('cumplimiento', 'detalle')" data-subtab="detalle" class="subtab px-3.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 text-xs font-semibold transition-all">Cursos y Secciones</button>
+            <button onclick="switchSubTab('cumplimiento', 'auditoria')" data-subtab="auditoria" class="subtab px-3.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 text-xs font-semibold transition-all flex items-center gap-1.5">Actividad <span id="navAuditBadge" class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px]">0</span></button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <select id="report-type-selector" class="px-3 py-1.5 rounded-xl bg-teal-50 border border-teal-200 text-xs font-semibold text-teal-800 focus:outline-none cursor-pointer">
+              <option value="entryTest">Prueba de Entrada</option>
+              <option value="portfolio_I">Portafolio - Unidad I</option>
+              <option value="portfolio_II">Portafolio - Unidad II</option>
+              <option value="portfolio_III">Portafolio - Unidad III</option>
+              <option value="docPortfolio">Evidencias Drive (45)</option>
+              <option value="finalReport">Informe Final</option>
+            </select>
+            <input id="teacherFilterInput" oninput="handleGlobalSearch(this.value)" type="text" placeholder="Buscar docente, curso o estado..." class="px-3 py-1.5 rounded-xl bg-[#F7F9FC] border border-slate-200 text-xs text-slate-800 w-56 focus:outline-none focus:border-blue-400" />
+            <button id="load-report-btn" type="button" class="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Actualizar</button>
+            <button id="export-btn" type="button" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:border-blue-300">CSV</button>
+            <button onclick="openOfficialPdfReport()" type="button" title="Generar reporte oficial imprimible / PDF" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 border border-blue-200 text-xs font-semibold text-blue-700 transition-colors">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6z"/></svg>
+              PDF Oficial
+            </button>
+          </div>
+        </section>
+
+        <!-- TABULADOR AUDITORÍA DRIVE & SÍLABOS -->
+        <section id="auditoriaTabBar" class="hidden bg-white rounded-2xl border border-slate-200/80 px-4 py-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3 shadow-xs">
+          <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl w-fit">
+            <button onclick="switchSubTab('auditoria_drive', 'matriz')" data-subtab="matriz" class="subtab px-3.5 py-1.5 rounded-lg bg-white text-slate-900 shadow-xs text-xs font-semibold transition-all">Resumen por Etapas</button>
+            <button onclick="switchSubTab('auditoria_drive', 'matriz_detallada')" data-subtab="matriz_detallada" class="subtab px-3.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 text-xs font-semibold transition-all">Matriz Detallada</button>
+            <button onclick="switchSubTab('auditoria_drive', 'silabos')" data-subtab="silabos" class="subtab px-3.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 text-xs font-semibold transition-all">Control de Sílabos</button>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <div id="matrixScopeWrap" class="flex items-center gap-1 bg-slate-50 border border-slate-200 p-1 rounded-xl">
+              <button onclick="setMatrixScope('mandatory')" data-scope="mandatory" class="scope-btn px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-semibold">Obligatorias (30)</button>
+              <button onclick="setMatrixScope('all')" data-scope="all" class="scope-btn px-2.5 py-1 rounded-lg text-slate-600 text-[11px] font-semibold">Todas (45)</button>
+              <button onclick="setMatrixScope('silabos')" data-scope="silabos" class="scope-btn px-2.5 py-1 rounded-lg text-slate-600 text-[11px] font-semibold">Solo Sílabos</button>
+            </div>
+            <input id="auditSearchInput" oninput="handleGlobalSearch(this.value)" type="text" placeholder="Buscar docente, curso o estado..." class="px-3 py-1.5 rounded-xl bg-[#F7F9FC] border border-slate-200 text-xs text-slate-800 w-56 focus:outline-none focus:border-blue-400" />
+            <button onclick="loadDetailedAuditData()" type="button" class="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Actualizar</button>
+            <button onclick="exportAuditCsv()" type="button" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:border-blue-300">CSV</button>
+          </div>
+        </section>
+
+        <!-- VISTA 1: PANORAMA GENERAL -->
+        <div id="view-panorama" class="space-y-6">
+          <section id="kpiGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></section>
+
+          <section class="grid lg:grid-cols-12 gap-5">
+            <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200/80 p-5 flex flex-col justify-between">
+              <div class="flex items-start justify-between gap-2">
+                <div><h2 class="text-sm font-bold text-slate-900">Estado del Entregable</h2><p class="text-xs text-slate-500">Clic en un segmento para ver detalle</p></div>
+              </div>
+              <div class="my-4 flex flex-col sm:flex-row items-center gap-6">
+                <div class="relative w-44 h-44 shrink-0">
+                  <svg viewBox="0 0 120 120" class="w-full h-full -rotate-90" id="donutSvg"></svg>
+                  <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-4">
+                    <span class="text-[11px] font-medium text-slate-400">Completado</span>
+                    <span id="donutCenterValue" class="text-lg font-bold text-slate-900 tabular-nums">0%</span>
+                    <span id="donutCenterSub" class="text-[11px] font-semibold text-teal-600 tabular-nums">0</span>
+                  </div>
+                </div>
+                <div id="donutLegend" class="flex-1 w-full space-y-2"></div>
+              </div>
+            </div>
+
+            <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 p-5 flex flex-col justify-between">
+              <div class="flex items-start justify-between gap-2 mb-4">
+                <div><h2 class="text-sm font-bold text-slate-900">Comparativa por Entregable</h2><p class="text-xs text-slate-500">Porcentaje completado en el semestre</p></div>
+              </div>
+              <div id="moduleBars" class="h-52 flex items-end justify-between gap-3 pt-6 px-2"></div>
+            </div>
+          </section>
+
+          <section class="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
+            <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <div><h2 class="text-sm font-bold text-slate-900">Avance por Docente</h2><p class="text-xs text-slate-500">Despliega cualquier docente para ver sus cursos</p></div>
+            </div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead id="teacherGroupHead"></thead>
+                <tbody id="teacherGroupBody" class="divide-y divide-slate-100 text-sm"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <!-- VISTA 2: CURSOS Y SECCIONES -->
+        <div id="view-detalle" class="hidden">
+          <section id="detalleTableCard" class="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
+            <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
+              <div><h2 class="text-base font-bold text-slate-900">Cursos y Secciones</h2><p class="text-xs text-slate-500">Estado por asignatura asignada</p></div>
+              <div class="flex items-center gap-2">
+                <span id="flatCountBadge" class="text-xs font-medium text-slate-500 tabular-nums">0 filas</span>
+                <button id="detalleExpandBtn" onclick="toggleCardFullscreen('detalleTableCard','detalleExpandBtn','detalleTableWrap','overflow-x-auto')" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 text-[11px] font-semibold text-slate-700 hover:text-blue-700 border border-slate-200 transition-colors">⤢ Ampliar</button>
+              </div>
+            </div>
+            <div id="detalleTableWrap" class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead id="flatTableHead"></thead>
+                <tbody id="flatTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <!-- VISTA 3: ACTIVIDAD RECIENTE -->
+        <div id="view-auditoria" class="hidden bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
+          <div class="px-5 py-4 border-b border-slate-100">
+            <h2 class="text-base font-bold text-slate-900">Actividad Reciente</h2>
+            <p class="text-sm text-slate-500">Últimos envíos, firmas y carpetas generadas</p>
+          </div>
+          <div id="auditLogList" class="divide-y divide-slate-100 text-sm"></div>
+        </div>
+
+        <!-- VISTA UNIFICADA: MATRIZ 45 CARPETAS -->
+        <div id="view-matriz" class="hidden space-y-4">
+          <section id="matrizKpiGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></section>
+          <section id="matrizTableCard" class="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
+            <div class="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/50">
+              <span id="matrizCardTitle" class="text-xs font-bold text-slate-700">Matriz de Evidencias</span>
+              <button id="matrizExpandBtn" onclick="toggleCardFullscreen('matrizTableCard','matrizExpandBtn','matrizTableWrap','overflow-x-auto max-h-[68vh]')" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-blue-50 text-[11px] font-semibold text-slate-700 hover:text-blue-700 border border-slate-200 transition-colors">⤢ Ampliar</button>
+            </div>
+            <div id="matrizTableWrap" class="overflow-x-auto max-h-[68vh]">
+              <table id="matrizTable" class="w-full text-left border-collapse text-xs">
+                <thead class="sticky top-0 z-30 bg-slate-50"></thead>
+                <tbody class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <!-- VISTA UNIFICADA: CONTROL DE SÍLABOS -->
+        <div id="view-silabos" class="hidden space-y-4">
+          <section id="silaboKpiGrid" class="grid grid-cols-2 lg:grid-cols-4 gap-3"></section>
+          <section id="silabosTableCard" class="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
+            <div class="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/50">
+              <span class="text-xs font-bold text-slate-700">Control de Sílabos (UPT / ICACIT)</span>
+              <button id="silabosExpandBtn" onclick="toggleCardFullscreen('silabosTableCard','silabosExpandBtn','silabosTableWrap','overflow-x-auto')" type="button" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white hover:bg-blue-50 text-[11px] font-semibold text-slate-700 hover:text-blue-700 border border-slate-200 transition-colors">⤢ Ampliar</button>
+            </div>
+            <div id="silabosTableWrap" class="overflow-x-auto">
+              <table id="silabosTable" class="w-full text-left border-collapse text-xs">
+                <thead id="silabosTableHead"></thead>
+                <tbody class="divide-y divide-slate-100 text-sm"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <!-- VISTA 4: USUARIOS Y DOCENTES -->
+        <div id="view-usuarios" class="hidden space-y-5">
+          <div class="bg-white rounded-2xl border border-slate-200/80 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Usuarios y Docentes</h2>
+              <p class="text-sm text-slate-500">Crea cuentas, edita datos institucionales o asigna nuevas contraseñas.</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="usersSearchInput" oninput="handleGlobalSearch(this.value)" type="text" placeholder="Buscar docente, usuario, correo o rol..." class="px-3.5 py-2 rounded-xl bg-[#F7F9FC] border border-slate-300 text-sm w-60" />
+              <button onclick="downloadUsersCsv()" type="button" class="px-3 py-2 rounded-xl bg-white border border-slate-300 hover:border-blue-400 text-slate-700 text-xs font-semibold">⬇ Exportar / Plantilla</button>
+              <button onclick="triggerImportUsersFile()" type="button" class="px-3.5 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-xs font-semibold">📄 Importar CSV / Excel</button>
+              <input id="usersImportFile" type="file" accept=".csv,.xlsx,.xls" class="hidden" />
+              <button onclick="openUserModal()" type="button" class="px-4 py-2 rounded-xl bg-[#1D4ED8] hover:bg-[#2563EB] text-white text-sm font-semibold shadow-sm">+ Nuevo Usuario</button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-sm">
+                <thead id="usersTableHead"></thead>
+                <tbody id="usersTableBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- VISTA 5: CARGA ACADÉMICA EN 3 PASOS -->
+        <div id="view-carga" class="hidden space-y-5">
+          <!-- PASO 1: CREAR O ELEGIR SEMESTRE -->
+          <section class="bg-white rounded-2xl border border-slate-200/80 p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="flex items-start gap-3">
+              <div class="w-8 h-8 rounded-xl bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0">1</div>
+              <div>
+                <h2 class="text-sm font-bold text-slate-900">Paso 1 · Elegir o Crear Semestre</h2>
+                <p class="text-xs text-slate-500">Crea el nuevo periodo académico (ej. 2027-1) o selecciona uno existente para armar su carga.</p>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <select id="cargaSemestreSelect" onchange="loadCargaAdmin()" class="px-3.5 py-2 rounded-xl border border-slate-200 bg-[#F7F9FC] font-semibold min-w-[220px]"></select>
+              <button id="setDefaultSemBtn" onclick="setDefaultSemestreFromSelect()" type="button" class="px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold transition-colors">★ Usar por defecto</button>
+              <button onclick="openSemesterCourseModal('semestre')" type="button" class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold shadow-xs transition-colors">+ Nuevo Semestre</button>
+            </div>
+          </section>
+
+          <!-- PASO 2: IMPORTAR, CLONAR O ASIGNAR CARGA -->
+          <section id="step2Card" class="bg-white rounded-2xl border border-slate-200/80 p-5 space-y-4">
+            <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <div class="flex items-start gap-3">
+                <div class="w-8 h-8 rounded-xl bg-indigo-600 text-white font-bold text-xs flex items-center justify-center shrink-0">2</div>
+                <div>
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h2 class="text-sm font-bold text-slate-900">Paso 2 · Asignar Carga Académica</h2>
+                    <button id="step2ExpandBtn" onclick="toggleStep2Fullscreen()" type="button" title="Abrir tabla en pantalla grande" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-blue-50 text-[11px] font-semibold text-slate-700 hover:text-blue-700 border border-slate-200 transition-colors">⤢ Ampliar</button>
+                  </div>
+                  <p class="text-xs text-slate-500">Reutiliza un periodo anterior, importa un CSV/Excel o asigna y corrige cursos manualmente abajo.</p>
+                </div>
+              </div>
+
+              <!-- Opciones rápidas: Reutilizar semestre / Importar CSV-Excel -->
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                <div class="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl p-1">
+                  <select id="cloneSourceSemSelect" aria-label="Copiar desde semestre" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-medium text-slate-700"></select>
+                  <button onclick="cloneCargaFromSemester()" type="button" class="px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold transition-colors">Copiar al periodo</button>
+                </div>
+                <button onclick="downloadCargaTemplateCsv()" type="button" class="px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-blue-300 text-slate-700 font-semibold">⬇ Plantilla CSV</button>
+                <button onclick="triggerImportCargaFile()" type="button" class="px-3.5 py-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 font-semibold">📄 Importar CSV / Excel</button>
+                <input id="cargaImportFile" type="file" accept=".csv,.xlsx,.xls" class="hidden" />
+              </div>
+            </div>
+
+            <!-- Asignación / Corrección manual compacta -->
+            <div class="grid md:grid-cols-12 gap-3 text-xs items-end bg-[#F7F9FC] p-3.5 rounded-xl border border-slate-200/80">
+              <div class="md:col-span-5">
+                <div class="flex items-center justify-between mb-1">
+                  <label class="font-semibold text-slate-600">Asignatura</label>
+                  <button onclick="openSemesterCourseModal('curso')" type="button" class="text-[11px] font-semibold text-blue-700 hover:underline">+ Nuevo Curso</button>
+                </div>
+                <select id="cargaCursoSelect" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"></select>
+              </div>
+              <div class="md:col-span-1">
+                <label class="block font-semibold text-slate-600 mb-1">Sección</label>
+                <select id="cargaSeccionSelect" class="w-full px-2.5 py-2 rounded-xl border border-slate-200 bg-white">
+                  <option value="A">A</option><option value="B">B</option><option value="C">C</option><option value="D">D</option><option value="E">E</option><option value="F">F</option><option value="G">G</option><option value="H">H</option>
                 </select>
-            </div>
-            <div style="flex-grow: 1; min-width: 250px;">
-                <label for="report-type-selector">Seleccione el Tipo de Informe</label>
-                    <select id="report-type-selector">
-                        <option value="entryTest">Informe de Prueba de Entrada</option>
-                        <option value="portfolio_I">Portafolio por Unidad I</option>
-                        <option value="portfolio_II">Portafolio por Unidad II</option>
-                        <option value="portfolio_III">Portafolio por Unidad III</option>
-                        <option value="finalReport">Informe Final de Curso</option> <!-- <-- AÑADIR ESTA LÍNEA -->
-                        <option value="docPortfolio">Documentación de Portafolio (Evidencias)</option>
-                    </select>
-            </div>
-            <button id="load-report-btn" class="btn primary">Generar Reporte</button>
-        </div>
-
-        <div id="dashboard-loader" style="display: none; text-align: center; padding: 40px;">
-            <div class="spinner" style="margin: 0 auto;"></div>
-            <p style="color: var(--text-secondary); margin-top: 16px;">Cargando datos del reporte...</p>
-        </div>
-
-        <div id="report-content" style="display: none;">
-            <div class="dashboard-metrics">
-                <div class="metric-card">
-                    <h3>Total Cursos</h3>
-                    <span id="total-count" class="count">0</span>
-                </div>
-                <div class="metric-card">
-                    <h3>Completados</h3>
-                    <span id="completed-count" class="count" style="color: var(--success-color);">0</span>
-                </div>
-                <div class="metric-card">
-                    <h3>Pendientes</h3>
-                    <span id="pending-count" class="count" style="color: var(--warning-color);">0</span>
-                </div>
-                <div class="metric-card">
-                    <h3>Sin Registro</h3>
-                    <span id="unregistered-count" class="count" style="color: var(--danger-color);">0</span>
-                </div>
+              </div>
+              <div class="md:col-span-4">
+                <label class="block font-semibold text-slate-600 mb-1">Docente</label>
+                <select id="cargaDocenteSelect" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white"></select>
+              </div>
+              <div class="md:col-span-2 flex justify-end">
+                <button onclick="saveCargaAssignment()" type="button" class="w-full md:w-auto px-4 py-2 rounded-xl bg-[#1D4ED8] hover:bg-[#2563EB] text-white font-semibold shadow-xs transition-colors">
+                  Guardar
+                </button>
+              </div>
             </div>
 
-            <hr>
+            <!-- Tabla de carga del semestre actual -->
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs pt-1">
+              <input id="cargaSearchInput" oninput="handleGlobalSearch(this.value)" type="text" placeholder="Buscar código, curso o docente..." class="px-3 py-1.5 rounded-xl bg-[#F7F9FC] border border-slate-200 w-64 focus:outline-none focus:border-blue-400" />
+              <span id="cargaCountLabel" class="text-slate-500 font-medium tabular-nums">0 secciones</span>
+            </div>
 
-            <div id="report-table-container">
-                <h2>Detalle de Cursos Asignados</h2>
-                <table id="report-table">
-                    <thead>
-                        <tr>
-                            <th>Docente</th>
-                            <th>Curso</th>
-                            <th>Sección</th>
-                            <th>Estado del Informe</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <!-- Las filas se generarán dinámicamente con JavaScript -->
-                    </tbody>
+            <div id="step2TableBox" class="rounded-xl border border-slate-200/80 overflow-hidden">
+              <div id="step2TableWrap" class="overflow-x-auto max-h-[48vh]">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead id="cargaTableHead" class="sticky top-0 z-10 bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold"></thead>
+                  <tbody id="cargaTableBody" class="divide-y divide-slate-100"></tbody>
                 </table>
+              </div>
             </div>
+          </section>
+
+          <!-- PASO 3: GENERAR CARPETAS EN GOOGLE DRIVE -->
+          <section class="bg-white rounded-2xl border border-slate-200/80 p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div class="flex items-start gap-3">
+              <div class="w-8 h-8 rounded-xl bg-teal-600 text-white font-bold text-xs flex items-center justify-center shrink-0">3</div>
+              <div>
+                <div class="flex items-center gap-2 flex-wrap">
+                  <h2 class="text-sm font-bold text-slate-900">Paso 3 · Generar Carpetas en Google Drive (45 por curso)</h2>
+                  <span id="cargaStep3Summary" class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 tabular-nums">0 cursos</span>
+                </div>
+                <p class="text-xs text-slate-500">Ejecuta este paso cuando la carga del Paso 2 esté lista para crear las carpetas del semestre.</p>
+                <div id="generateFoldersResult" class="text-xs text-slate-600 mt-1"></div>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2.5 text-xs shrink-0">
+              <select id="driveTargetTeacherSelect" class="px-3 py-2 rounded-xl border border-slate-200 bg-[#F7F9FC] min-w-[240px]">
+                <option value="">-- Todos los docentes del semestre --</option>
+              </select>
+              <button id="generateDriveFoldersBtn" onclick="triggerGenerateFolders()" type="button" class="px-5 py-2 rounded-xl bg-[#0D9488] hover:bg-teal-700 text-white font-semibold shadow-sm transition-colors">
+                Generar Carpetas Drive
+              </button>
+            </div>
+          </section>
         </div>
+
+        <!-- VISTA: CALENDARIO E HISTORIAL DE CAMBIOS -->
+        <div id="view-historial" class="hidden space-y-5">
+          <!-- Filtros de Auditoría -->
+          <section class="bg-white rounded-2xl border border-slate-200/80 px-4 py-3.5 flex flex-col xl:flex-row xl:items-center justify-between gap-3 shadow-xs">
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                <button onclick="setHistoryActorFilter('')" data-hactor="" class="hactor-btn px-3 py-1.5 rounded-lg bg-white text-slate-900 shadow-xs text-xs font-semibold transition-all">Todos</button>
+                <button onclick="setHistoryActorFilter('admin')" data-hactor="admin" class="hactor-btn px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 text-xs font-semibold transition-all">Solo Admin</button>
+                <button onclick="setHistoryActorFilter('docente')" data-hactor="docente" class="hactor-btn px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 text-xs font-semibold transition-all">Solo Docentes</button>
+              </div>
+
+              <select id="historyCategorySelect" onchange="loadHistoryCalendar(true)" class="px-3 py-1.5 rounded-xl bg-indigo-50/70 border border-indigo-200 text-xs font-semibold text-indigo-900 focus:outline-none cursor-pointer">
+                <option value="">Todas las categorías</option>
+                <option value="informe">Informes académicos</option>
+                <option value="drive">Google Drive (45 carpetas)</option>
+                <option value="usuario">Usuarios y Docentes</option>
+                <option value="carga">Carga Académica</option>
+                <option value="importacion">Importaciones Excel / CSV</option>
+                <option value="seguridad">Seguridad y Contraseñas</option>
+                <option value="semestre">Semestres</option>
+                <option value="curso">Cursos</option>
+                <option value="config">Configuración</option>
+              </select>
+
+              <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs font-medium text-slate-700 cursor-pointer select-none">
+                <input id="historySemesterOnly" type="checkbox" onchange="loadHistoryCalendar(true)" class="accent-blue-600" />
+                Solo semestre activo
+              </label>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="historySearchInput" oninput="syncHistorySearch(this.value)" onkeydown="if(event.key==='Enter'){openAllHistoryDrawer();}" type="text" placeholder="Buscar curso, admin, docente o acción..." class="px-3 py-1.5 rounded-xl bg-[#F7F9FC] border border-slate-200 text-xs text-slate-800 w-60 focus:outline-none focus:border-blue-400" />
+              <button onclick="loadHistoryCalendar(true)" type="button" class="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Actualizar</button>
+              <button onclick="exportHistoryCsv()" type="button" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:border-blue-300">CSV</button>
+            </div>
+          </section>
+
+          <!-- Calendario Mensual Grande (Ancho Completo) -->
+          <section class="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 space-y-4 shadow-xs">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-3 border-b border-slate-100">
+              <div class="flex flex-wrap items-center gap-3">
+                <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                  <button onclick="shiftHistoryMonth(-1)" type="button" title="Mes anterior" class="px-3 py-1.5 rounded-lg bg-white hover:bg-blue-50 text-xs font-bold text-slate-700 shadow-2xs">◀</button>
+                  <button onclick="jumpHistoryToday()" type="button" class="px-3 py-1.5 rounded-lg hover:bg-white text-blue-700 text-xs font-bold">Hoy</button>
+                  <button onclick="shiftHistoryMonth(1)" type="button" title="Mes siguiente" class="px-3 py-1.5 rounded-lg bg-white hover:bg-blue-50 text-xs font-bold text-slate-700 shadow-2xs">▶</button>
+                </div>
+                <div>
+                  <h2 id="historyMonthLabel" class="text-base sm:text-lg font-semibold text-slate-800">Diciembre 2026</h2>
+                  <p class="text-xs text-slate-500">Haz clic en cualquier día para ver sus actualizaciones en el panel lateral</p>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2.5">
+                <div id="historyMonthSummary" class="flex flex-wrap items-center gap-2"></div>
+                <button onclick="openAllHistoryDrawer()" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold transition-colors">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg>
+                  Ver últimos cambios
+                </button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-7 gap-2 text-center text-xs font-bold text-slate-500 uppercase tracking-wider pb-1">
+              <div>Lunes</div><div>Martes</div><div>Miércoles</div><div>Jueves</div><div>Viernes</div><div>Sábado</div><div>Domingo</div>
+            </div>
+            <div id="historyCalendarGrid" class="grid grid-cols-7 gap-2"></div>
+
+            <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+              <div class="flex flex-wrap items-center gap-4">
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span> Acciones Admin</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-600"></span> Actividad Docente</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Importación Excel / Drive</span>
+              </div>
+              <button id="clearHistoryDateBtn" onclick="selectHistoryDate(null)" type="button" class="hidden text-blue-700 font-semibold hover:underline">Limpiar selección de día ✕</button>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODAL CREAR / EDITAR USUARIO -->
+  <div id="userModal" class="hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm items-center justify-center p-4">
+    <div class="bg-white rounded-3xl border border-slate-200/90 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)] max-w-lg w-full overflow-hidden text-xs">
+      <div class="bg-gradient-to-r from-blue-50/90 via-slate-50/80 to-indigo-50/60 border-b border-slate-200 px-6 py-4 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-blue-600 text-white font-bold flex items-center justify-center shadow-sm">👤</div>
+          <div>
+            <h3 id="userModalTitle" class="text-sm font-bold text-slate-900">Nuevo Usuario</h3>
+            <p class="text-[11px] text-slate-500">Datos institucionales y credenciales de acceso</p>
+          </div>
+        </div>
+        <button onclick="closeUserModal()" type="button" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-white transition-colors">✕</button>
+      </div>
+      <input type="hidden" id="u_id" />
+      <div class="p-6 space-y-3">
+        <div class="grid sm:grid-cols-2 gap-3">
+          <div class="sm:col-span-2"><label class="block font-semibold text-slate-600 mb-1">Nombre Completo *</label><input id="u_nombre" type="text" placeholder="EJ: DR. JUAN PEREZ LOPEZ" class="w-full px-3 py-2 rounded-xl border border-slate-200 uppercase" /></div>
+          <div><label class="block font-semibold text-slate-600 mb-1">Usuario de Acceso</label><input id="u_usuario" type="text" placeholder="jperez" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+          <div><label class="block font-semibold text-slate-600 mb-1">Rol</label><select id="u_rol" class="w-full px-3 py-2 rounded-xl border border-slate-200"><option value="docente">Docente</option><option value="admin">Administrador</option></select></div>
+          <div class="sm:col-span-2"><label class="block font-semibold text-slate-600 mb-1">Grado Académico</label><input id="u_grado" type="text" placeholder="MAESTRO EN..." class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+          <div><label class="block font-semibold text-slate-600 mb-1">Correo Institucional</label><input id="u_correo" type="email" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+          <div><label class="block font-semibold text-slate-600 mb-1">Teléfono</label><input id="u_telefono" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+          <div class="sm:col-span-2 pt-1">
+            <label class="flex items-start gap-2.5 p-3 rounded-2xl border border-amber-200/80 bg-amber-50/60 cursor-pointer hover:bg-amber-50 transition-colors">
+              <input id="u_send_reset_chk" type="checkbox" onchange="toggleUserResetMode()" class="mt-0.5 accent-amber-600" />
+              <div>
+                <div class="font-semibold text-amber-950">✉ Enviar enlace de restablecimiento al correo</div>
+                <div class="text-[11px] text-amber-800/90">El usuario recibirá un enlace único para crear su propia contraseña al hacer clic (no necesitas elegir una clave).</div>
+              </div>
+            </label>
+          </div>
+
+          <div id="uResetAutoBox" class="hidden sm:col-span-2 rounded-2xl border border-blue-200 bg-blue-50/70 px-3.5 py-2.5 text-[11px] text-blue-900">
+            Al guardar, se generará y enviará el enlace directo a <strong id="uResetEmailPreview">sin correo</strong> (y podrás copiarlo aquí mismo).
+          </div>
+
+          <div id="uManualPassBox" class="sm:col-span-2 space-y-2.5">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <label class="block font-semibold text-slate-600">Contraseña <span id="uPassHint" class="text-slate-400 font-normal">(requerida)</span></label>
+                <button type="button" onclick="generateTempUserPassword()" class="text-[11px] font-semibold text-blue-700 hover:underline">Generar clave temporal</button>
+              </div>
+              <div class="relative flex items-center">
+                <input id="u_password" type="password" autocomplete="new-password" placeholder="Nueva contraseña..." class="w-full pl-3 pr-10 py-2 rounded-xl border border-slate-200 font-mono text-xs" />
+                <button id="uPassToggleBtn" type="button" onclick="toggleAdminPassEye('u_password', this)" aria-label="Mostrar u ocultar contraseña" title="Mostrar contraseña" class="absolute right-2.5 p-1 flex items-center text-slate-400 hover:text-blue-700 transition-colors">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+              </div>
+            </div>
+            <label class="flex items-center gap-2 font-semibold text-amber-800 cursor-pointer">
+              <input id="u_must_change" type="checkbox" class="accent-amber-600" />
+              Pedir cambiar esta contraseña al ingresar
+            </label>
+          </div>
+
+          <div class="sm:col-span-2 flex items-center justify-between pt-1 border-t border-slate-100">
+            <label class="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer"><input id="u_activo" type="checkbox" checked class="accent-blue-700" /> Usuario Activo</label>
+          </div>
+        </div>
+        <div id="userModalError" class="text-rose-600 font-medium min-h-[16px]"></div>
+      </div>
+      <div class="border-t border-slate-200 bg-slate-50 px-6 py-3.5 flex items-center justify-end gap-2">
+        <button onclick="closeUserModal()" type="button" class="px-4 py-2 rounded-xl bg-white border border-slate-300 font-semibold text-slate-600 hover:bg-slate-100">Cancelar</button>
+        <button id="uSaveBtn" onclick="saveUserModal()" type="button" class="px-5 py-2 rounded-xl bg-[#1D4ED8] hover:bg-[#2563EB] text-white font-semibold shadow-sm">Guardar Usuario</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL NUEVO SEMESTRE / CURSO -->
+  <div id="metaModal" class="hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm items-center justify-center p-4">
+    <div class="bg-white rounded-3xl border border-slate-200/90 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)] max-w-md w-full overflow-hidden text-xs">
+      <div class="bg-gradient-to-r from-blue-50/90 via-slate-50/80 to-teal-50/60 border-b border-slate-200 px-6 py-4 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-teal-600 text-white font-bold flex items-center justify-center shadow-sm">🗓️</div>
+          <h3 id="metaModalTitle" class="text-sm font-bold text-slate-900">Agregar</h3>
+        </div>
+        <button onclick="closeMetaModal()" type="button" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-white transition-colors">✕</button>
+      </div>
+      <div class="p-6 space-y-4">
+        <div id="metaSemestreFields" class="hidden space-y-3">
+          <div><label class="block font-semibold text-slate-600 mb-1">Código (ej. 2027-1)</label><input id="ms_codigo" type="text" placeholder="2027-1" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+          <div><label class="block font-semibold text-slate-600 mb-1">Nombre (ej. Semestre 2027-I)</label><input id="ms_nombre" type="text" placeholder="Semestre 2027-I" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+        </div>
+        <div id="metaCursoFields" class="hidden space-y-3">
+          <div class="grid grid-cols-2 gap-2">
+            <div><label class="block font-semibold text-slate-600 mb-1">Código (ej. SI-991)</label><input id="mc_codigo" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-200 uppercase" /></div>
+            <div><label class="block font-semibold text-slate-600 mb-1">Ciclo (ej. IX)</label><input id="mc_ciclo" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-200 uppercase" /></div>
+          </div>
+          <div><label class="block font-semibold text-slate-600 mb-1">Nombre del Curso</label><input id="mc_nombre" type="text" class="w-full px-3 py-2 rounded-xl border border-slate-200 uppercase" /></div>
+          <div class="grid grid-cols-3 gap-2">
+            <div><label class="block font-semibold text-slate-600 mb-1">Horas</label><input id="mc_horas" type="number" value="4" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+            <div><label class="block font-semibold text-slate-600 mb-1">Créditos</label><input id="mc_creditos" type="number" value="3" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+            <div><label class="block font-semibold text-slate-600 mb-1">Tipo</label><select id="mc_tipo" class="w-full px-3 py-2 rounded-xl border border-slate-200"><option>Obligatorio</option><option>Electivo</option></select></div>
+          </div>
+          <div><label class="block font-semibold text-slate-600 mb-1">Área Académica</label><input id="mc_area" type="text" value="Desarrollo de Software" class="w-full px-3 py-2 rounded-xl border border-slate-200" /></div>
+        </div>
+      </div>
+      <div class="border-t border-slate-200 bg-slate-50 px-6 py-3.5 flex justify-end gap-2">
+        <button onclick="closeMetaModal()" type="button" class="px-4 py-2 rounded-xl bg-white border border-slate-300 font-semibold text-slate-600 hover:bg-slate-100">Cancelar</button>
+        <button onclick="saveMetaModal()" type="button" class="px-5 py-2 rounded-xl bg-[#1D4ED8] hover:bg-[#2563EB] text-white font-semibold shadow-sm">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- BACKDROP DIFUMINADO PARA TABLAS EN PANTALLA GRANDE -->
+  <div id="adminFullscreenBackdrop" onclick="closeAnyFullscreenCard()" class="hidden fixed inset-0 z-[60] bg-slate-900/50 backdrop-blur-sm"></div>
+
+  <!-- TOOLTIP FLOTANTE INTERACTIVO PARA ETAPAS -->
+  <div id="stageHoverTooltip" onmouseenter="cancelHideStageTooltip()" onmouseleave="hideStageTooltipDelayed()" class="hidden fixed z-[80] select-text bg-white border border-slate-200 shadow-2xl rounded-2xl p-3.5 w-80 text-xs"></div>
+
+  <!-- SLIDE-OVER DRAWER PARA INSPECCIÓN -->
+  <div id="drawerBackdrop" onclick="closeDrawer()" class="hidden opacity-0 transition-opacity duration-300 fixed inset-0 z-[98] bg-slate-900/20 backdrop-blur-[2px]"></div>
+  <aside id="slideDrawer" style="width: 560px; max-width: 78vw;" class="hidden translate-x-full transition-transform duration-300 ease-out fixed top-0 right-0 z-[100] h-full bg-white shadow-2xl border-l border-slate-200/80 flex flex-col">
+    <div id="drawerResizeHandle" title="Arrastra para ajustar el ancho" class="hidden sm:block absolute left-0 top-0 bottom-0 w-1.5 cursor-ew-resize hover:bg-blue-400/50 active:bg-blue-500 transition-colors z-10"></div>
+    <div class="bg-blue-50/35 border-b border-slate-200/80 px-6 py-4 flex items-start justify-between gap-4">
+      <div class="min-w-0">
+        <h3 id="drawerTitle" class="text-base font-bold text-slate-900">Detalle</h3>
+        <p id="drawerSubtitle" class="text-xs text-slate-500 mt-0.5"></p>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="drawerExpandBtn" onclick="toggleDrawerWidth()" type="button" title="Ampliar o reducir panel" class="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-[11px] font-semibold text-slate-600 hover:text-blue-700 hover:border-blue-300">⤢ Ampliar</button>
+        <button onclick="closeDrawer()" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white">✕</button>
+      </div>
+    </div>
+    <div id="drawerFilterRow" class="px-6 pt-3 pb-3 border-b border-slate-100 flex flex-col sm:flex-row gap-2">
+      <input id="drawerSearch" oninput="renderDrawerBody()" type="text" placeholder="Filtrar docente o asignatura..." class="flex-1 px-3 py-1.5 rounded-lg bg-[#F7F9FC] border border-slate-200 text-xs" />
+      <div id="drawerStatusPills" class="flex items-center gap-1 text-[11px]"></div>
+    </div>
+    <div id="drawerBody" class="flex-1 overflow-y-auto p-6 space-y-3 text-xs"></div>
+  </aside>
+
+  <!-- MODAL VISTA PREVIA TEMPORAL (CLONAR PERIODO / IMPORTAR CSV-EXCEL) -->
+  <div id="importCargaModal" class="hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm items-center justify-center p-3 sm:p-5">
+    <div class="bg-white rounded-3xl border border-slate-200/90 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)] max-w-5xl w-full max-h-[90vh] flex flex-col overflow-hidden text-xs">
+      <div class="bg-gradient-to-r from-blue-50/90 via-slate-50/80 to-teal-50/60 border-b border-slate-200 px-6 py-4 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white font-bold flex items-center justify-center shadow-sm">📋</div>
+          <div>
+            <h3 id="importCargaTitle" class="text-sm font-bold text-slate-900">Vista previa temporal de carga</h3>
+            <p id="importCargaSubtitle" class="text-[11px] text-slate-500">Revisa, desmarca o cambia docentes antes de confirmar.</p>
+          </div>
+        </div>
+        <button onclick="closeImportCargaModal()" type="button" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-white transition-colors">✕</button>
+      </div>
+      <div class="p-5 overflow-y-auto flex-1 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-medium">
+          <span>⏳ <strong>Borrador temporal:</strong> aún no se ha guardado nada en el semestre hasta que presiones <strong>Confirmar y guardar</strong>.</span>
+          <div id="importCargaStats" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <input id="importPreviewSearch" oninput="renderBulkCargaPreview()" type="text" placeholder="Filtrar curso o docente en el borrador..." class="px-3 py-1.5 rounded-xl bg-[#F7F9FC] border border-slate-200 text-xs w-72" />
+          <label class="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+            <input id="importSelectAllChk" type="checkbox" checked onchange="toggleAllBulkPreview(this.checked)" class="w-4 h-4 accent-blue-700" /> Seleccionar todos
+          </label>
+        </div>
+        <div class="rounded-xl border border-slate-200 overflow-hidden">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
+              <tr>
+                <th class="py-2 px-3 w-10 text-center">Usar</th>
+                <th class="py-2 px-3">Código</th>
+                <th class="py-2 px-3">Asignatura</th>
+                <th class="py-2 px-2 text-center w-20">Sec.</th>
+                <th class="py-2 px-3 min-w-[240px]">Docente a asignar</th>
+              </tr>
+            </thead>
+            <tbody id="importCargaPreviewBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="border-t border-slate-200 bg-slate-50 px-6 py-3.5 flex justify-end gap-2">
+        <button onclick="closeImportCargaModal()" type="button" class="px-4 py-2 rounded-xl bg-white border border-slate-300 font-semibold text-slate-600 hover:bg-slate-100">Cancelar (no guardar)</button>
+        <button id="confirmImportCargaBtn" onclick="confirmImportCarga()" type="button" class="px-5 py-2 rounded-xl bg-[#1D4ED8] hover:bg-[#2563EB] text-white font-semibold shadow-sm">Confirmar y guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL VISTA PREVIA IMPORTACIÓN MASIVA DE DOCENTES -->
+  <div id="importUsersModal" class="hidden fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-sm items-center justify-center p-3 sm:p-5">
+    <div class="bg-white rounded-3xl border border-slate-200/90 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.28)] max-w-5xl w-full max-h-[90vh] flex flex-col overflow-hidden text-xs">
+      <div class="bg-gradient-to-r from-blue-50/90 via-slate-50/80 to-teal-50/60 border-b border-slate-200 px-6 py-4 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-blue-600 text-white font-bold flex items-center justify-center shadow-sm">👥</div>
+          <div>
+            <h3 class="text-sm font-bold text-slate-900">Vista previa · Importar / Actualizar Docentes</h3>
+            <p id="importUsersSubtitle" class="text-[11px] text-slate-500">Los docentes existentes conservan su ID, cursos, informes y contraseña (si dejas clave vacía).</p>
+          </div>
+        </div>
+        <button onclick="closeImportUsersModal()" type="button" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-white transition-colors">✕</button>
+      </div>
+      <div class="p-5 overflow-y-auto flex-1 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 font-medium">
+          <span>⏳ <strong>Borrador temporal:</strong> nada se guardará hasta que confirmes.</span>
+          <div id="importUsersStats" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <input id="importUsersSearch" oninput="renderUsersImportPreview()" type="text" placeholder="Filtrar docente o usuario..." class="px-3 py-1.5 rounded-xl bg-[#F7F9FC] border border-slate-200 text-xs w-64" />
+          <div class="flex flex-wrap items-center gap-3">
+            <label class="inline-flex items-center gap-1.5 text-slate-700 font-semibold">
+              Clave inicial (solo nuevos sin clave):
+              <input id="importUsersDefaultPass" type="text" value="Epis2026!" class="px-2.5 py-1 rounded-lg border border-slate-300 bg-white w-28 font-medium" />
+            </label>
+            <label class="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+              <input id="importUsersSelectAll" type="checkbox" checked onchange="toggleAllUsersPreview(this.checked)" class="w-4 h-4 accent-blue-700" /> Todos
+            </label>
+          </div>
+        </div>
+        <div class="rounded-xl border border-slate-200 overflow-hidden">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead class="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
+              <tr>
+                <th class="py-2 px-3 w-10 text-center">Usar</th>
+                <th class="py-2 px-3">Acción</th>
+                <th class="py-2 px-3">Nombre Completo</th>
+                <th class="py-2 px-3">Usuario</th>
+                <th class="py-2 px-3">Correo Institucional</th>
+                <th class="py-2 px-3">Teléfono</th>
+                <th class="py-2 px-3 text-center">Estado</th>
+              </tr>
+            </thead>
+            <tbody id="importUsersPreviewBody" class="divide-y divide-slate-100"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="border-t border-slate-200 bg-slate-50 px-6 py-3.5 flex justify-end gap-2">
+        <button onclick="closeImportUsersModal()" type="button" class="px-4 py-2 rounded-xl bg-white border border-slate-300 font-semibold text-slate-600 hover:bg-slate-100">Cancelar</button>
+        <button id="confirmImportUsersBtn" onclick="confirmImportUsers()" type="button" class="px-5 py-2 rounded-xl bg-[#1D4ED8] hover:bg-[#2563EB] text-white font-semibold shadow-sm">Confirmar y guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DRAWER LATERAL PARA DETALLE DE HISTORIAL POR DÍA -->
+  <div id="historyDrawerBackdrop" onclick="closeHistoryDrawer()" class="hidden opacity-0 transition-opacity duration-300 fixed inset-0 z-[92] bg-slate-900/20 backdrop-blur-[2px]"></div>
+  <aside id="historyDayDrawer" style="width: 620px; max-width: 92vw;" class="hidden translate-x-full transition-transform duration-300 ease-out fixed top-0 right-0 z-[95] h-full bg-[#F8FAFC] shadow-2xl border-l border-slate-200/80 flex flex-col">
+    <div class="bg-white border-b border-slate-200/80 px-6 py-4 flex items-start justify-between gap-4">
+      <div class="flex items-start gap-3 min-w-0">
+        <div class="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 border border-blue-200/80 flex items-center justify-center shrink-0">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="3"/><path stroke-linecap="round" d="M16 2v4M8 2v4M3 10h18"/></svg>
+        </div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-2 flex-wrap">
+            <h3 id="historyTimelineTitle" class="text-base font-semibold text-slate-800">Historial de Actualizaciones</h3>
+            <span id="historyTimelineCount" class="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 text-[11px] font-semibold tabular-nums">0 eventos</span>
+          </div>
+          <p id="historyTimelineSubtitle" class="text-xs text-slate-500 mt-0.5">Selecciona un día en el calendario</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="historyDrawerExpandBtn" onclick="toggleHistoryDrawerWidth()" type="button" class="hidden sm:inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-[11px] font-medium text-slate-600 hover:text-blue-700 hover:border-blue-300">⤢ Ampliar</button>
+        <button onclick="closeHistoryDrawer()" type="button" class="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100">✕</button>
+      </div>
     </div>
 
-    <!-- El script que hará que todo funcione -->
-    <script src="reporte.js"></script>
+    <div class="bg-white/80 px-6 py-3 border-b border-slate-200/70 flex flex-wrap items-center justify-between gap-2">
+      <div class="relative flex-1 min-w-[180px]">
+        <svg class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="M20 20l-3.5-3.5"/></svg>
+        <input id="historyDrawerSearch" oninput="syncHistorySearch(this.value)" type="text" placeholder="Filtrar docente, curso o acción..." class="w-full pl-8 pr-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs text-slate-700 focus:outline-none focus:border-blue-400" />
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button onclick="openAllHistoryDrawer()" type="button" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-blue-300 text-[11px] font-medium text-slate-600 hover:text-blue-700">Ver todos los días</button>
+        <button onclick="exportHistoryCsv()" type="button" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-semibold">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3"/></svg>
+          CSV
+        </button>
+      </div>
+    </div>
+
+    <div id="historyEventsList" class="flex-1 overflow-y-auto p-5 space-y-2.5"></div>
+  </aside>
+
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <script src="config.js"></script>
+  <script src="api-client.js"></script>
+  <script src="reporte.js"></script>
 </body>
 </html>

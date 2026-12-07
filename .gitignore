@@ -1,0 +1,5 @@
+﻿.env
+.env.*
+local_signatures/
+node_modules/
+docker/
