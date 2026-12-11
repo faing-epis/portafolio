@@ -50,46 +50,68 @@
     let token = '';
     try { token = localStorage.getItem(SESSION_KEY) || ''; } catch {}
     const portalBaseUrl = `${window.location.origin}${window.location.pathname.replace(/\/[^/]*$/, '')}`;
-
-    const res = await nativeFetch(gasUrl, {
-      method: 'POST',
-      redirect: 'follow',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        route: parsedUrl.pathname,
-        method,
-        query,
-        body,
-        token,
-        portalBaseUrl
-      })
+    const payloadStr = JSON.stringify({
+      route: parsedUrl.pathname,
+      method,
+      query,
+      body,
+      token,
+      portalBaseUrl
     });
 
-    const text = await res.text();
-    let envelope = null;
-    try {
-      envelope = JSON.parse(text);
-    } catch {
-      return new Response(
-        JSON.stringify({
-          success: false,
-          message: 'Apps Script no devolvió JSON válido. Verifica que esté implementado como "Ejecutar como: Yo" y "Quién tiene acceso: Cualquier usuario".'
-        }),
-        { status: 502, headers: { 'Content-Type': 'application/json; charset=utf-8' } }
-      );
+    const maxAttempts = method === 'GET' ? 3 : 1;
+    let lastError = null;
+
+    for (let attempt = 0; attempt < maxAttempts; attempt++) {
+      if (attempt > 0) {
+        await new Promise((resolve) => setTimeout(resolve, attempt === 1 ? 500 : 1200));
+      }
+      try {
+        const res = await nativeFetch(gasUrl, {
+          method: 'POST',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: payloadStr
+        });
+
+        const text = await res.text();
+        let envelope = null;
+        try {
+          envelope = JSON.parse(text);
+        } catch {
+          if (attempt < maxAttempts - 1) continue;
+          return new Response(
+            JSON.stringify({
+              success: false,
+              message: 'Apps Script no devolvió JSON válido. Verifica la conexión o recarga la página.'
+            }),
+            { status: 502, headers: { 'Content-Type': 'application/json; charset=utf-8' } }
+          );
+        }
+
+        const envStatus = Number(envelope.status || 200);
+        if ((envStatus === 429 || envStatus >= 502) && attempt < maxAttempts - 1) {
+          continue;
+        }
+
+        try {
+          if (envelope.sessionToken) localStorage.setItem(SESSION_KEY, envelope.sessionToken);
+          if (envelope.clearSession) localStorage.removeItem(SESSION_KEY);
+        } catch {}
+
+        const payload = envelope.data !== undefined ? envelope.data : envelope;
+        const status = Number(envelope.status || (payload?.success === false ? 400 : 200));
+
+        return new Response(JSON.stringify(payload), {
+          status,
+          headers: { 'Content-Type': 'application/json; charset=utf-8' }
+        });
+      } catch (err) {
+        lastError = err;
+        if (attempt >= maxAttempts - 1) throw err;
+      }
     }
 
-    try {
-      if (envelope.sessionToken) localStorage.setItem(SESSION_KEY, envelope.sessionToken);
-      if (envelope.clearSession) localStorage.removeItem(SESSION_KEY);
-    } catch {}
-
-    const payload = envelope.data !== undefined ? envelope.data : envelope;
-    const status = Number(envelope.status || (payload?.success === false ? 400 : 200));
-
-    return new Response(JSON.stringify(payload), {
-      status,
-      headers: { 'Content-Type': 'application/json; charset=utf-8' }
-    });
+    throw lastError || new Error('No se pudo conectar con Apps Script.');
   };
 })();

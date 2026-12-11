@@ -244,8 +244,9 @@ async function enterAdminApp(adminUser) {
       semesterSel.value = initRes.data.semestres.some((s) => s.codigo === defSem) ? defSem : initRes.data.semestres[0].codigo;
     }
   } catch {}
-  await Promise.all([loadAllData(), loadUsersAdmin(), loadDetailedAuditData(), loadHistoryCalendar(true)]);
-  await loadCargaAdmin();
+  await loadAllData();
+  await Promise.allSettled([loadUsersAdmin(), loadHistoryCalendar(true), loadCargaAdmin()]);
+  loadDetailedAuditData();
 }
 
 const ALL_CONTENT_VIEWS = ['panorama', 'detalle', 'auditoria', 'matriz', 'silabos', 'usuarios', 'carga', 'historial'];
@@ -318,33 +319,68 @@ window.switchSubTab = (section, subtab) => {
   if (subtab === 'drive') loadDriveConfig();
 };
 
+let activeLoadSeq = 0;
+
 // ---- Reportes ----
 async function loadAllData() {
+  const seq = ++activeLoadSeq;
   showSplash(`Cargando ${reportTypeSel.options[reportTypeSel.selectedIndex].text}...`);
   try {
     const sem = semesterSel.value;
     const type = reportTypeSel.value;
-    const [activeRes, ...allModules] = await Promise.all([
-      fetch(`/api/reports/dashboard?semestre=${encodeURIComponent(sem)}&reportType=${encodeURIComponent(type)}`).then((r) => r.json()),
-      ...REPORT_META.map((m) =>
-        fetch(`/api/reports/dashboard?semestre=${encodeURIComponent(sem)}&reportType=${encodeURIComponent(m.id)}`).then((r) => r.json())
-      )
-    ]);
 
-    if (!activeRes.success) throw new Error(activeRes.message);
+    const activeRes = await fetch(`/api/reports/dashboard?semestre=${encodeURIComponent(sem)}&reportType=${encodeURIComponent(type)}`).then((r) => r.json());
+    if (seq !== activeLoadSeq) return;
+    if (!activeRes.success) throw new Error(activeRes.message || 'No se pudo cargar el tablero.');
+
     st.rows = activeRes.data || [];
     st.auditLogs = activeRes.auditLogs || [];
-    st.moduleStats = REPORT_META.map((m, idx) => {
-      const list = allModules[idx]?.data || [];
+    st.moduleStats = [];
+    renderAll();
+    hideSplash();
+
+    const remaining = REPORT_META.filter((m) => m.id !== type);
+    const resultsById = { [type]: activeRes.data || [] };
+
+    for (let i = 0; i < remaining.length; i += 3) {
+      const batch = remaining.slice(i, i + 3);
+      const settled = await Promise.allSettled(
+        batch.map((m) =>
+          fetch(`/api/reports/dashboard?semestre=${encodeURIComponent(sem)}&reportType=${encodeURIComponent(m.id)}`)
+            .then((r) => r.json())
+            .then((json) => ({ id: m.id, list: json?.success ? json.data || [] : null }))
+        )
+      );
+      if (seq !== activeLoadSeq) return;
+      settled.forEach((item) => {
+        if (item.status === 'fulfilled' && item.value.list) {
+          resultsById[item.value.id] = item.value.list;
+        }
+      });
+    }
+
+    if (seq !== activeLoadSeq) return;
+    st.moduleStats = REPORT_META.map((m) => {
+      const list = resultsById[m.id];
+      if (!list) return { ...m, total: 0, done: 0, pct: 0, failed: true };
       const done = list.filter((x) => x.estado === 'Completado').length;
       return { ...m, total: list.length, done, pct: list.length > 0 ? (done / list.length) * 100 : 0 };
     });
-
-    renderAll();
+    renderModuleBars();
   } catch (err) {
     console.error(err);
-  } finally {
     hideSplash();
+    Swal.fire({
+      icon: 'warning',
+      title: 'Conexión lenta o interrumpida',
+      text: err?.message || 'No se pudo cargar el panel desde Google Apps Script. Puedes reintentar ahora.',
+      showCancelButton: true,
+      confirmButtonText: 'Reintentar ahora',
+      cancelButtonText: 'Cerrar',
+      confirmButtonColor: '#1D4ED8'
+    }).then((r) => {
+      if (r.isConfirmed) enterAdminApp(st.adminUser || { nombre_completo: 'ADMINISTRADOR EPIS', rol: 'admin' });
+    });
   }
 }
 
@@ -437,13 +473,18 @@ function renderDonut(total, done, pend, none) {
 
 function renderModuleBars() {
   const activeId = reportTypeSel.value;
-  document.getElementById('moduleBars').innerHTML = st.moduleStats
+  const el = document.getElementById('moduleBars');
+  if (!st.moduleStats || !st.moduleStats.length) {
+    el.innerHTML = `<div class="w-full h-36 flex items-center justify-center text-xs text-slate-400">Cargando comparativa de entregables...</div>`;
+    return;
+  }
+  el.innerHTML = st.moduleStats
     .map((m) => {
       const h = Math.max(8, Math.round(m.pct));
       const isAct = m.id === activeId;
       return `
         <button type="button" onclick="reportTypeSel.value='${m.id}';loadAllData();" class="flex-1 flex flex-col items-center gap-2">
-          <span class="text-[11px] font-bold tabular-nums ${isAct ? 'text-blue-700' : 'text-slate-600'}">${m.pct.toFixed(0)}%</span>
+          <span class="text-[11px] font-bold tabular-nums ${isAct ? 'text-blue-700' : 'text-slate-600'}">${m.failed ? '—' : m.pct.toFixed(0) + '%'}</span>
           <div class="w-full max-w-[44px] h-36 bg-slate-100 rounded-xl flex items-end overflow-hidden p-1 ${isAct ? 'ring-2 ring-blue-500/40' : ''}">
             <div class="w-full rounded-lg transition-all duration-500" style="height:${h}%; background:${m.hex}; opacity:${isAct ? '1' : '0.68'}"></div>
           </div>
@@ -587,11 +628,15 @@ function renderAuditLogs() {
 
 // ---- Gestión de Usuarios y Contraseñas ----
 async function loadUsersAdmin() {
-  const res = await fetch('/api/admin/users').then((r) => r.json());
-  if (!res.success) return;
-  st.users = res.users || [];
-  document.getElementById('navUsersBadge').textContent = st.users.length;
-  renderUsersTable();
+  try {
+    const res = await fetch('/api/admin/users').then((r) => r.json());
+    if (!res.success) return;
+    st.users = res.users || [];
+    document.getElementById('navUsersBadge').textContent = st.users.length;
+    renderUsersTable();
+  } catch (err) {
+    console.error('Error cargando usuarios:', err);
+  }
 }
 
 window.renderUsersTable = () => {
@@ -1075,10 +1120,11 @@ window.confirmImportUsers = async () => {
 
 // ---- Carga Académica y Generación Drive ----
 window.loadCargaAdmin = async () => {
-  const semSel = document.getElementById('cargaSemestreSelect');
-  const currentSem = semSel.value || semesterSel.value || st.defaultSemestre || '2026-2';
-  const res = await fetch(`/api/admin/carga?semestre=${encodeURIComponent(currentSem)}`).then((r) => r.json());
-  if (!res.success) return;
+  try {
+    const semSel = document.getElementById('cargaSemestreSelect');
+    const currentSem = semSel.value || semesterSel.value || st.defaultSemestre || '2026-2';
+    const res = await fetch(`/api/admin/carga?semestre=${encodeURIComponent(currentSem)}`).then((r) => r.json());
+    if (!res.success) return;
   st.cargaData = res;
   if (res.defaultSemestre) st.defaultSemestre = res.defaultSemestre;
   const defSem = st.defaultSemestre || '2026-2';
@@ -1139,7 +1185,10 @@ window.loadCargaAdmin = async () => {
       : 'px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 tabular-nums';
   }
 
-  renderCargaTable();
+    renderCargaTable();
+  } catch (err) {
+    console.error('Error cargando carga académica:', err);
+  }
 };
 
 window.renderCargaTable = () => {
@@ -1718,13 +1767,17 @@ window.confirmImportCarga = async () => {
 
 // ---- Auditoría Unificada: Matriz 45 Carpetas & Control de Sílabos ----
 window.loadDetailedAuditData = async () => {
-  const sem = semesterSel.value || st.defaultSemestre || '2026-2';
-  const res = await fetch(`/api/reports/detailed?semestre=${encodeURIComponent(sem)}`).then((r) => r.json());
-  if (!res.success) return;
-  st.auditCatalog = res.catalog || [];
-  st.auditRows = res.data || [];
-  st.auditRowsLoadedSem = sem;
-  renderUnifiedAudit();
+  try {
+    const sem = semesterSel.value || st.defaultSemestre || '2026-2';
+    const res = await fetch(`/api/reports/detailed?semestre=${encodeURIComponent(sem)}`).then((r) => r.json());
+    if (!res.success) return;
+    st.auditCatalog = res.catalog || [];
+    st.auditRows = res.data || [];
+    st.auditRowsLoadedSem = sem;
+    renderUnifiedAudit();
+  } catch (err) {
+    console.error('Error cargando auditoría detallada:', err);
+  }
 };
 
 window.setMatrixViewMode = (mode) => {
