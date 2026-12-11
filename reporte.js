@@ -55,6 +55,7 @@ const st = {
   history: {
     month: '',
     selectedDate: null,
+    selectedActorName: '',
     actorRol: '',
     calendarDays: [],
     events: []
@@ -2599,14 +2600,21 @@ window.jumpHistoryToday = () => {
 
 window.selectHistoryDate = (dateStr, openDrawer = true) => {
   st.history.selectedDate = dateStr || null;
+  st.history.selectedActorName = '';
   if (openDrawer) openHistoryDrawer();
   loadHistoryCalendar(true);
 };
 
 window.openAllHistoryDrawer = () => {
   st.history.selectedDate = null;
+  st.history.selectedActorName = '';
   openHistoryDrawer();
   loadHistoryCalendar(true);
+};
+
+window.selectHistoryDrawerActor = (actorName) => {
+  st.history.selectedActorName = actorName && st.history.selectedActorName !== actorName ? actorName : '';
+  renderHistoryTimeline();
 };
 
 window.syncHistorySearch = (val) => {
@@ -2838,15 +2846,76 @@ function renderHistoryCalendar() {
   if (grid) grid.innerHTML = cells.join('');
 }
 
-function getFilteredHistoryEvents() {
+function getFilteredHistoryEvents(ignoreActorFilter = false) {
   const q = (document.getElementById('historySearchInput')?.value || '').trim().toLowerCase();
-  return q
-    ? st.history.events.filter((ev) =>
-        `${ev.resumen} ${ev.actor_nombre} ${ev.actor_usuario || ''} ${ev.entidad_id || ''} ${ev.semestre || ''} ${ev.categoria}`
-          .toLowerCase()
-          .includes(q)
-      )
-    : st.history.events;
+  const actorFilter = ignoreActorFilter ? '' : String(st.history.selectedActorName || '').trim();
+  return st.history.events.filter((ev) => {
+    if (actorFilter && String(ev.actor_nombre || '').trim() !== actorFilter) return false;
+    if (q) {
+      const hay = `${ev.resumen} ${ev.actor_nombre} ${ev.actor_usuario || ''} ${ev.entidad_id || ''} ${ev.semestre || ''} ${ev.categoria}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+
+function shortActorName(fullName) {
+  const clean = String(fullName || '').replace(/^(DR\.|DRA\.|MAG\.|MTRO\.|MTRA\.|ING\.|MSC\.|LIC\.)\s+/i, '').trim();
+  const parts = clean.split(/\s+/).filter(Boolean);
+  if (parts.length <= 2) return clean || fullName || 'Sistema';
+  return `${parts[0]} ${parts[2] || parts[1]}`;
+}
+
+function renderHistoryDrawerActorsBar(baseEvents) {
+  const bar = document.getElementById('historyDrawerActorsBar');
+  if (!bar) return;
+  if (!baseEvents || !baseEvents.length) {
+    bar.classList.add('hidden');
+    bar.innerHTML = '';
+    return;
+  }
+
+  const actorMap = new Map();
+  baseEvents.forEach((ev) => {
+    const name = String(ev.actor_nombre || 'Sistema').trim();
+    const cur = actorMap.get(name) || { name, rol: ev.actor_rol || 'sistema', count: 0 };
+    cur.count += 1;
+    actorMap.set(name, cur);
+  });
+
+  const actors = [...actorMap.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  const sel = String(st.history.selectedActorName || '').trim();
+  const allActive = !sel;
+
+  const chips = [
+    `<button type="button" onclick="selectHistoryDrawerActor('')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+      allActive
+        ? 'bg-blue-600 text-white border-blue-600 shadow-2xs'
+        : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300 hover:text-blue-700'
+    }">
+      <span>Ver todos</span>
+      <span class="px-1.5 py-0.2 rounded-full text-[10px] tabular-nums ${allActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}">${baseEvents.length}</span>
+    </button>`
+  ];
+
+  actors.forEach((a) => {
+    const isAct = sel === a.name;
+    const dotCls = a.rol === 'admin' ? 'bg-blue-500' : a.rol === 'docente' ? 'bg-emerald-500' : 'bg-slate-400';
+    chips.push(
+      `<button type="button" title="${esc(a.name)} (${a.count} acciones)" onclick="selectHistoryDrawerActor('${esc(a.name).replace(/'/g, "\\'")}')" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border transition-colors max-w-[230px] ${
+        isAct
+          ? 'bg-emerald-600 text-white border-emerald-600 shadow-2xs'
+          : 'bg-white text-slate-700 border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/50'
+      }">
+        <span class="w-1.5 h-1.5 rounded-full shrink-0 ${isAct ? 'bg-white' : dotCls}"></span>
+        <span class="truncate">${esc(shortActorName(a.name))}</span>
+        <span class="px-1.5 py-0.2 rounded-full text-[10px] font-semibold tabular-nums shrink-0 ${isAct ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}">${a.count}</span>
+      </button>`
+    );
+  });
+
+  bar.innerHTML = chips.join('');
+  bar.classList.remove('hidden');
 }
 
 const HISTORY_ENTITY_LABELS = {
@@ -2920,7 +2989,9 @@ function formatReadableSummary(ev) {
 }
 
 window.renderHistoryTimeline = () => {
-  const events = getFilteredHistoryEvents();
+  const baseEvents = getFilteredHistoryEvents(true);
+  renderHistoryDrawerActorsBar(baseEvents);
+  const events = getFilteredHistoryEvents(false);
   const titleEl = document.getElementById('historyTimelineTitle');
   const subEl = document.getElementById('historyTimelineSubtitle');
   const countEl = document.getElementById('historyTimelineCount');
@@ -2936,7 +3007,12 @@ window.renderHistoryTimeline = () => {
     if (titleEl) titleEl.textContent = 'Últimos cambios registrados';
     if (subEl) subEl.textContent = 'Historial cronológico de administrador y docentes';
   }
-  if (countEl) countEl.textContent = `${events.length} evento${events.length === 1 ? '' : 's'}`;
+  const uniquePeople = new Set(events.map((e) => e.actor_nombre).filter(Boolean)).size;
+  if (countEl) {
+    countEl.textContent = uniquePeople > 0
+      ? `${uniquePeople} persona${uniquePeople === 1 ? '' : 's'} · ${events.length} acc.`
+      : `${events.length} acc.`;
+  }
 
   if (!listEl) return;
   if (!events.length) {
