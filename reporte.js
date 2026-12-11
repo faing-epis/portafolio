@@ -2550,6 +2550,16 @@ function getLimaTodayStr() {
   return lima.toISOString().slice(0, 10);
 }
 
+function getLimaDateKey(iso) {
+  try {
+    const ms = new Date(iso).getTime();
+    if (!Number.isFinite(ms)) return String(iso || '').slice(0, 10);
+    return new Date(ms - 5 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  } catch {
+    return String(iso || '').slice(0, 10);
+  }
+}
+
 function formatLimaDateTime(iso) {
   try {
     const dt = new Date(iso);
@@ -2656,7 +2666,7 @@ async function loadHistoryCalendar(keepExisting) {
 
   const cat = document.getElementById('historyCategorySelect')?.value || '';
   const semOnly = document.getElementById('historySemesterOnly')?.checked;
-  const params = new URLSearchParams({ month: st.history.month, limit: '200' });
+  const params = new URLSearchParams({ month: st.history.month, limit: '400' });
   if (st.history.selectedDate) params.set('date', st.history.selectedDate);
   if (st.history.actorRol) params.set('actor_rol', st.history.actorRol);
   if (cat) params.set('categoria', cat);
@@ -2671,6 +2681,10 @@ async function loadHistoryCalendar(keepExisting) {
     if (!res.ok || !json.success) throw new Error(json.message || 'No se pudo cargar el historial.');
     st.history.calendarDays = json.calendarDays || [];
     st.history.events = json.events || [];
+    if (!st.history.selectedDate) {
+      st.history.monthEventsCache = json.events || [];
+      st.history.monthEventsCacheMonth = st.history.month;
+    }
     const badge = document.getElementById('navHistoryBadge');
     if (badge) {
       const monthTotal = st.history.calendarDays.reduce((acc, d) => acc + Number(d.total || 0), 0);
@@ -2708,23 +2722,50 @@ function renderHistoryCalendar() {
     docenteMonth += Number(d.docente_count || 0);
   });
 
+  const cachedEvents =
+    st.history.monthEventsCacheMonth === monthStr && Array.isArray(st.history.monthEventsCache)
+      ? st.history.monthEventsCache
+      : !st.history.selectedDate
+      ? st.history.events || []
+      : [];
+  const actorsByDay = {};
+  const monthUniqueDocs = new Set();
+  cachedEvents.forEach((ev) => {
+    const dk = getLimaDateKey(ev.created_at);
+    if (!actorsByDay[dk]) actorsByDay[dk] = { count: 0, docentes: new Set() };
+    actorsByDay[dk].count += 1;
+    if (ev.actor_rol === 'docente' && ev.actor_nombre) {
+      actorsByDay[dk].docentes.add(ev.actor_nombre);
+      monthUniqueDocs.add(ev.actor_nombre);
+    }
+  });
+  const hasFullMonthCache = totalMonth > 0 && cachedEvents.length >= totalMonth;
+
   const sumEl = document.getElementById('historyMonthSummary');
   if (sumEl) {
     sumEl.innerHTML = `
-      <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
+      <div title="Total de acciones registradas en el mes" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs">
         <span class="font-semibold text-slate-700 tabular-nums">${totalMonth}</span>
-        <span class="text-slate-500">eventos</span>
+        <span class="text-slate-500">acciones</span>
       </div>
-      <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50/70 border border-blue-200/70 text-xs">
+      <div title="Acciones ejecutadas por administradores" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50/70 border border-blue-200/70 text-xs">
         <span class="w-2 h-2 rounded-full bg-blue-600"></span>
         <span class="font-semibold text-blue-700 tabular-nums">${adminMonth}</span>
-        <span class="text-blue-700">Admin</span>
+        <span class="text-blue-700">acc. admin</span>
       </div>
-      <div class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50/70 border border-emerald-200/70 text-xs">
+      <div title="Interacciones/cambios realizados por docentes" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50/70 border border-emerald-200/70 text-xs">
         <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
         <span class="font-semibold text-emerald-700 tabular-nums">${docenteMonth}</span>
-        <span class="text-emerald-700">Docentes</span>
+        <span class="text-emerald-700">acc. docentes</span>
       </div>
+      ${
+        hasFullMonthCache && monthUniqueDocs.size > 0
+          ? `<div title="Docentes distintos que registraron actividad este mes" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-50/70 border border-teal-200/70 text-xs">
+               <span class="font-semibold text-teal-800 tabular-nums">${monthUniqueDocs.size}</span>
+               <span class="text-teal-700">docentes activos</span>
+             </div>`
+          : ''
+      }
     `;
   }
 
@@ -2752,17 +2793,27 @@ function renderHistoryCalendar() {
     if (isSel) cellCls = 'border-blue-500 ring-2 ring-blue-500/20 bg-blue-50/60 shadow-xs';
     else if (total > 0) cellCls = 'border-slate-200/90 bg-slate-50/50 hover:border-blue-300 hover:bg-blue-50/35';
 
+    const dayActorInfo = actorsByDay[dateKey];
+    const hasExactDayActors = Boolean(dayActorInfo && dayActorInfo.count >= total && total > 0);
+    const uniqueDayDocs = hasExactDayActors ? dayActorInfo.docentes.size : 0;
+
     const badges = [];
     if (adminCnt > 0) {
-      badges.push(`<div class="px-2 py-0.5 rounded-lg bg-blue-50 border border-blue-200/70 text-blue-700 text-[10px] font-medium flex items-center gap-1.5 truncate"><span class="w-1.5 h-1.5 rounded-full bg-blue-600 shrink-0"></span><span class="truncate">${adminCnt} Admin</span></div>`);
+      badges.push(`<div title="${adminCnt} acción(es) de administrador" class="px-2 py-0.5 rounded-lg bg-blue-50 border border-blue-200/70 text-blue-700 text-[10px] font-medium flex items-center gap-1.5 truncate"><span class="w-1.5 h-1.5 rounded-full bg-blue-600 shrink-0"></span><span class="truncate">${adminCnt} acc. admin</span></div>`);
     }
     if (docCnt > 0) {
-      badges.push(`<div class="px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-[10px] font-medium flex items-center gap-1.5 truncate"><span class="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0"></span><span class="truncate">${docCnt} Docente${docCnt > 1 ? 's' : ''}</span></div>`);
+      const docLabel = hasExactDayActors && uniqueDayDocs > 0
+        ? `${uniqueDayDocs} doc. · ${docCnt} acc.`
+        : `${docCnt} acc. docente${docCnt > 1 ? 's' : ''}`;
+      const docTitle = hasExactDayActors && uniqueDayDocs > 0
+        ? `${uniqueDayDocs} docente(s) distintos realizaron ${docCnt} acciones`
+        : `${docCnt} acciones registradas por docentes`;
+      badges.push(`<div title="${docTitle}" class="px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200/70 text-emerald-700 text-[10px] font-medium flex items-center gap-1.5 truncate"><span class="w-1.5 h-1.5 rounded-full bg-emerald-600 shrink-0"></span><span class="truncate">${docLabel}</span></div>`);
     }
     if (impCnt > 0) {
-      badges.push(`<div class="px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-200/80 text-amber-800 text-[10px] font-medium flex items-center gap-1.5 truncate"><span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span><span class="truncate">${impCnt} Importación</span></div>`);
+      badges.push(`<div title="${impCnt} importación(es)" class="px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-200/80 text-amber-800 text-[10px] font-medium flex items-center gap-1.5 truncate"><span class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"></span><span class="truncate">${impCnt} importación</span></div>`);
     } else if (drvCnt > 0 && badges.length < 3) {
-      badges.push(`<div class="px-2 py-0.5 rounded-lg bg-teal-50 border border-teal-200/70 text-teal-700 text-[10px] font-medium flex items-center gap-1.5 truncate"><span class="w-1.5 h-1.5 rounded-full bg-teal-500 shrink-0"></span><span class="truncate">${drvCnt} Drive</span></div>`);
+      badges.push(`<div title="${drvCnt} movimientos en Google Drive (subidas, eliminaciones o sincronizaciones)" class="px-2 py-0.5 rounded-lg bg-teal-50 border border-teal-200/70 text-teal-700 text-[10px] font-medium flex items-center gap-1.5 truncate"><span class="w-1.5 h-1.5 rounded-full bg-teal-500 shrink-0"></span><span class="truncate">${drvCnt} mov. Drive</span></div>`);
     }
 
     const countBadgeCls = isSel
@@ -2774,7 +2825,7 @@ function renderHistoryCalendar() {
         class="min-h-[96px] sm:min-h-[112px] rounded-2xl border ${cellCls} p-2.5 flex flex-col justify-between items-stretch text-left transition-all cursor-pointer group">
         <div class="flex items-center justify-between gap-1">
           <span class="text-xs sm:text-sm font-semibold tabular-nums ${isToday ? 'px-2 py-0.5 rounded-lg bg-blue-600 text-white shadow-2xs' : (isSel ? 'text-blue-700' : 'text-slate-700 group-hover:text-blue-700')}">${day}</span>
-          ${total > 0 ? `<span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${countBadgeCls} tabular-nums">${total}</span>` : ''}
+          ${total > 0 ? `<span title="${total} acciones totales registradas este día" class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${countBadgeCls} tabular-nums">${total}</span>` : ''}
         </div>
         <div class="space-y-1 mt-1.5">
           ${badges.slice(0, 3).join('')}
