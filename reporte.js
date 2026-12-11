@@ -2663,6 +2663,36 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeHistoryDrawer();
 });
 
+let historyLoadSeq = 0;
+
+function applyHistoryHeaderMeta(isLoading = false, events = []) {
+  const titleEl = document.getElementById('historyTimelineTitle');
+  const subEl = document.getElementById('historyTimelineSubtitle');
+  const countEl = document.getElementById('historyTimelineCount');
+
+  if (st.history.selectedDate) {
+    const [y, m, d] = st.history.selectedDate.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
+    const pretty = dt.toLocaleDateString('es-PE', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    if (titleEl) titleEl.textContent = pretty.charAt(0).toUpperCase() + pretty.slice(1);
+    if (subEl) subEl.textContent = 'Actualizaciones registradas en esta fecha';
+  } else {
+    if (titleEl) titleEl.textContent = 'Últimos cambios registrados';
+    if (subEl) subEl.textContent = 'Historial cronológico de administrador y docentes';
+  }
+
+  if (countEl) {
+    if (isLoading) {
+      countEl.textContent = 'Cargando...';
+    } else {
+      const uniquePeople = new Set(events.map((e) => e.actor_nombre).filter(Boolean)).size;
+      countEl.textContent = uniquePeople > 0
+        ? `${uniquePeople} persona${uniquePeople === 1 ? '' : 's'} · ${events.length} acc.`
+        : `${events.length} acc.`;
+    }
+  }
+}
+
 async function loadHistoryCalendar(keepExisting) {
   const today = getLimaTodayStr();
   if (!st.history.month) st.history.month = today.slice(0, 7);
@@ -2672,6 +2702,7 @@ async function loadHistoryCalendar(keepExisting) {
     return;
   }
 
+  const seq = ++historyLoadSeq;
   const cat = document.getElementById('historyCategorySelect')?.value || '';
   const semOnly = document.getElementById('historySemesterOnly')?.checked;
   const params = new URLSearchParams({ month: st.history.month, limit: '400' });
@@ -2680,12 +2711,20 @@ async function loadHistoryCalendar(keepExisting) {
   if (cat) params.set('categoria', cat);
   if (semOnly && semesterSel?.value) params.set('semestre', semesterSel.value);
 
+  const barEl = document.getElementById('historyDrawerActorsBar');
+  if (barEl) {
+    barEl.classList.add('hidden');
+    barEl.innerHTML = '';
+  }
+  applyHistoryHeaderMeta(true);
+
   const listEl = document.getElementById('historyEventsList');
   if (listEl) listEl.innerHTML = '<div class="p-8 text-center text-xs text-slate-400">Cargando calendario e historial...</div>';
 
   try {
     const res = await fetch(`/api/admin/history?${params.toString()}`);
     const json = await res.json();
+    if (seq !== historyLoadSeq) return;
     if (!res.ok || !json.success) throw new Error(json.message || 'No se pudo cargar el historial.');
     st.history.calendarDays = json.calendarDays || [];
     st.history.events = json.events || [];
@@ -2701,6 +2740,9 @@ async function loadHistoryCalendar(keepExisting) {
     renderHistoryCalendar();
     renderHistoryTimeline();
   } catch (err) {
+    if (seq !== historyLoadSeq) return;
+    const countEl = document.getElementById('historyTimelineCount');
+    if (countEl) countEl.textContent = 'Error';
     if (listEl) listEl.innerHTML = `<div class="p-8 text-center text-xs text-rose-600">${esc(err.message)}</div>`;
   }
 }
@@ -2738,8 +2780,11 @@ function renderHistoryCalendar() {
       : [];
   const actorsByDay = {};
   const monthUniqueDocs = new Set();
+  let monthCachedCount = 0;
   cachedEvents.forEach((ev) => {
     const dk = getLimaDateKey(ev.created_at);
+    if (!dk.startsWith(`${monthStr}-`)) return;
+    monthCachedCount += 1;
     if (!actorsByDay[dk]) actorsByDay[dk] = { count: 0, docentes: new Set() };
     actorsByDay[dk].count += 1;
     if (ev.actor_rol === 'docente' && ev.actor_nombre) {
@@ -2747,7 +2792,7 @@ function renderHistoryCalendar() {
       monthUniqueDocs.add(ev.actor_nombre);
     }
   });
-  const hasFullMonthCache = totalMonth > 0 && cachedEvents.length >= totalMonth;
+  const hasFullMonthCache = totalMonth > 0 && monthCachedCount >= totalMonth;
 
   const sumEl = document.getElementById('historyMonthSummary');
   if (sumEl) {
@@ -2992,27 +3037,8 @@ window.renderHistoryTimeline = () => {
   const baseEvents = getFilteredHistoryEvents(true);
   renderHistoryDrawerActorsBar(baseEvents);
   const events = getFilteredHistoryEvents(false);
-  const titleEl = document.getElementById('historyTimelineTitle');
-  const subEl = document.getElementById('historyTimelineSubtitle');
-  const countEl = document.getElementById('historyTimelineCount');
   const listEl = document.getElementById('historyEventsList');
-
-  if (st.history.selectedDate) {
-    const [y, m, d] = st.history.selectedDate.split('-').map(Number);
-    const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
-    const pretty = dt.toLocaleDateString('es-PE', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    if (titleEl) titleEl.textContent = pretty.charAt(0).toUpperCase() + pretty.slice(1);
-    if (subEl) subEl.textContent = 'Actualizaciones registradas en esta fecha';
-  } else {
-    if (titleEl) titleEl.textContent = 'Últimos cambios registrados';
-    if (subEl) subEl.textContent = 'Historial cronológico de administrador y docentes';
-  }
-  const uniquePeople = new Set(events.map((e) => e.actor_nombre).filter(Boolean)).size;
-  if (countEl) {
-    countEl.textContent = uniquePeople > 0
-      ? `${uniquePeople} persona${uniquePeople === 1 ? '' : 's'} · ${events.length} acc.`
-      : `${events.length} acc.`;
-  }
+  applyHistoryHeaderMeta(false, events);
 
   if (!listEl) return;
   if (!events.length) {
