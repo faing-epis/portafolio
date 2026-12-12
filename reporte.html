@@ -12,16 +12,24 @@
 </head>
 <body class="bg-[#F7F9FC] text-slate-800 antialiased">
 
-  <!-- SPLASH DE CARGA -->
-  <div id="splashScreen" class="fixed inset-0 z-50 bg-[#F7F9FC]/80 backdrop-blur-md flex items-center justify-center transition-opacity duration-300">
-    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xl p-7 w-full max-w-xs text-center space-y-4">
-      <div class="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-blue-700 to-teal-600 text-white flex items-center justify-center shadow-md font-bold">EP</div>
-      <div>
-        <div class="text-sm font-bold text-slate-900">Administración EPIS</div>
-        <p id="splashText" class="text-xs text-slate-500 mt-1">Cargando panel...</p>
+  <!-- BARRA SUPERIOR DE PROGRESO PARA RECARGAS SIN BLOQUEAR PANTALLA -->
+  <div id="topLoadingBar" class="hidden fixed top-0 left-0 right-0 z-[70] h-[3px] bg-blue-100/80 overflow-hidden pointer-events-none">
+    <div class="h-full bg-gradient-to-r from-[#1D4ED8] via-[#0EA5E9] to-[#0D9488] rounded-full top-progress-bar"></div>
+  </div>
+
+  <!-- PANTALLA COMPLETA DE CARGA LIMPIA (SIN CAJA) -->
+  <div id="splashScreen" class="fixed inset-0 z-50 bg-[#F7F9FC] flex flex-col items-center justify-center p-6 transition-opacity duration-300" style="background-image: radial-gradient(circle at 20% 20%, rgba(29,78,216,0.08) 0%, transparent 45%), radial-gradient(circle at 82% 78%, rgba(13,148,136,0.08) 0%, transparent 45%);">
+    <div class="flex flex-col items-center text-center space-y-5 max-w-xs w-full">
+      <div class="relative flex items-center justify-center">
+        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#0F294D] via-[#1D4ED8] to-[#0D9488] text-white flex items-center justify-center shadow-[0_14px_34px_-8px_rgba(29,78,216,0.45)] font-extrabold text-lg tracking-tight">EP</div>
+        <span class="absolute -inset-2 rounded-[22px] border-2 border-blue-500/20 border-t-blue-600 animate-spin" style="animation-duration: 1.4s;"></span>
       </div>
-      <div class="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-        <div class="h-full bg-gradient-to-r from-blue-700 to-teal-600 rounded-full splash-bar"></div>
+      <div class="space-y-1">
+        <div class="text-base font-bold tracking-tight text-slate-900">Administración EPIS</div>
+        <p id="splashText" class="text-xs font-medium text-slate-500">Conectando con el panel...</p>
+      </div>
+      <div class="h-1 w-44 bg-slate-200/80 rounded-full overflow-hidden">
+        <div class="h-full bg-gradient-to-r from-[#1D4ED8] via-[#0EA5E9] to-[#0D9488] rounded-full splash-bar"></div>
       </div>
     </div>
   </div>
@@ -108,7 +116,7 @@
                 <span class="text-sm shrink-0">📊</span>
                 <span class="text-[13px] font-semibold truncate">Cumplimiento</span>
               </span>
-              <span id="navCoursesBadge" class="tabular-nums text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-white/20">0</span>
+              <span id="navCoursesBadge" class="tabular-nums text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-white/20">·</span>
             </button>
             <button onclick="switchSection('auditoria_drive')" data-sec="auditoria_drive" class="sec-nav w-full text-left px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-50 transition-all flex items-center justify-between gap-2">
               <span class="flex items-center gap-2.5 min-w-0">
@@ -133,14 +141,14 @@
                 <span class="text-sm shrink-0">👥</span>
                 <span class="text-[13px] font-semibold truncate">Usuarios y Docentes</span>
               </span>
-              <span id="navUsersBadge" class="tabular-nums text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700">0</span>
+              <span id="navUsersBadge" class="tabular-nums text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700">·</span>
             </button>
             <button onclick="switchSection('gestion_drive')" data-sec="gestion_drive" class="sec-nav w-full text-left px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-50 transition-all flex items-center justify-between gap-2">
               <span class="flex items-center gap-2.5 min-w-0">
                 <span class="text-sm shrink-0">🗓️</span>
                 <span class="text-[13px] font-semibold truncate">Carga Académica</span>
               </span>
-              <span id="navCargaBadge" class="tabular-nums text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600">0</span>
+              <span id="navCargaBadge" class="tabular-nums text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-600">·</span>
             </button>
           </div>
         </nav>
@@ -198,7 +206,7 @@
           <div class="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl w-fit">
             <button onclick="switchSubTab('cumplimiento', 'panorama')" data-subtab="panorama" class="subtab px-3.5 py-1.5 rounded-lg bg-white text-slate-900 shadow-xs text-xs font-semibold transition-all">Panorama General</button>
             <button onclick="switchSubTab('cumplimiento', 'detalle')" data-subtab="detalle" class="subtab px-3.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 text-xs font-semibold transition-all">Cursos y Secciones</button>
-            <button onclick="switchSubTab('cumplimiento', 'auditoria')" data-subtab="auditoria" class="subtab px-3.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 text-xs font-semibold transition-all flex items-center gap-1.5">Actividad <span id="navAuditBadge" class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px]">0</span></button>
+            <button onclick="switchSubTab('cumplimiento', 'auditoria')" data-subtab="auditoria" class="subtab px-3.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 text-xs font-semibold transition-all flex items-center gap-1.5">Actividad <span id="navAuditBadge" class="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 text-[10px]">·</span></button>
           </div>
 
           <div class="flex flex-wrap items-center gap-2">
@@ -254,8 +262,8 @@
                   <svg viewBox="0 0 120 120" class="w-full h-full -rotate-90" id="donutSvg"></svg>
                   <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center px-4">
                     <span class="text-[11px] font-medium text-slate-400">Completado</span>
-                    <span id="donutCenterValue" class="text-lg font-bold text-slate-900 tabular-nums">0%</span>
-                    <span id="donutCenterSub" class="text-[11px] font-semibold text-teal-600 tabular-nums">0</span>
+                    <span id="donutCenterValue" class="text-lg font-bold text-slate-900 tabular-nums">—</span>
+                    <span id="donutCenterSub" class="text-[11px] font-semibold text-teal-600 tabular-nums"></span>
                   </div>
                 </div>
                 <div id="donutLegend" class="flex-1 w-full space-y-2"></div>

@@ -40,6 +40,7 @@ const st = {
     carga: { key: 'codigo_curso', dir: 'asc' }
   },
   adminUser: null,
+  initialLoaded: false,
   rows: [],
   auditLogs: [],
   moduleStats: [],
@@ -121,14 +122,38 @@ function avatarHtml(name) {
 
 function hideSplash() {
   const s = document.getElementById('splashScreen');
+  if (!s) return;
   s.classList.add('opacity-0', 'pointer-events-none');
-  setTimeout(() => s.classList.add('hidden'), 250);
+  setTimeout(() => s.classList.add('hidden'), 260);
 }
 
 function showSplash(msg) {
   const s = document.getElementById('splashScreen');
-  if (msg) document.getElementById('splashText').textContent = msg;
+  if (!s) return;
+  if (msg) {
+    const t = document.getElementById('splashText');
+    if (t) t.textContent = msg;
+  }
   s.classList.remove('hidden', 'opacity-0', 'pointer-events-none');
+}
+
+let topBarBusyCount = 0;
+function setTopLoading(active, btnEl = null) {
+  topBarBusyCount = Math.max(0, topBarBusyCount + (active ? 1 : -1));
+  const bar = document.getElementById('topLoadingBar');
+  if (bar) bar.classList.toggle('hidden', topBarBusyCount === 0);
+  if (btnEl) {
+    if (active) {
+      if (!btnEl.dataset.origText) btnEl.dataset.origText = btnEl.textContent;
+      btnEl.disabled = true;
+      btnEl.textContent = 'Actualizando...';
+      btnEl.classList.add('opacity-80', 'cursor-wait');
+    } else {
+      btnEl.disabled = false;
+      btnEl.textContent = btnEl.dataset.origText || 'Actualizar';
+      btnEl.classList.remove('opacity-80', 'cursor-wait');
+    }
+  }
 }
 
 window.toggleSidebar = (show) => {
@@ -224,30 +249,52 @@ document.getElementById('adminLoginPass').addEventListener('keypress', (e) => {
 window.adminLogout = async () => {
   await fetch('/api/logout', { method: 'POST' });
   st.adminUser = null;
+  st.initialLoaded = false;
   showAdminLoginGate();
 };
 
 async function enterAdminApp(adminUser) {
   st.adminUser = adminUser;
+  if (!st.initialLoaded) {
+    showSplash('Cargando semestre y tablero de cumplimiento...');
+  }
   document.getElementById('adminLoginGate').classList.add('hidden');
-  document.getElementById('adminAppShell').classList.remove('hidden');
   document.getElementById('adminDisplayName').textContent = adminUser.nombre_completo;
   document.getElementById('adminAvatarInitials').textContent = initials(adminUser.nombre_completo);
   switchSection('cumplimiento');
+
+  let cachedSem = semesterSel.value || '2026-2';
   try {
-    const initRes = await fetch('/api/initial-data').then((r) => r.json());
-    if (initRes.success && initRes.data?.semestres?.length) {
-      const defSem = initRes.data.defaultSemestre || '2026-2';
-      st.defaultSemestre = defSem;
-      semesterSel.innerHTML = initRes.data.semestres
-        .map((s) => `<option value="${esc(s.codigo)}">Semestre ${esc(s.codigo)}${s.codigo === defSem ? ' ★' : ''}</option>`)
-        .join('');
-      semesterSel.value = initRes.data.semestres.some((s) => s.codigo === defSem) ? defSem : initRes.data.semestres[0].codigo;
-    }
+    const saved = localStorage.getItem('epis_default_semestre');
+    if (saved) cachedSem = saved;
   } catch {}
-  await loadAllData();
-  await Promise.allSettled([loadUsersAdmin(), loadHistoryCalendar(true), loadCargaAdmin()]);
-  loadDetailedAuditData();
+  const activeType = reportTypeSel.value || 'entryTest';
+
+  const [initSettled, dashSettled] = await Promise.allSettled([
+    fetch('/api/initial-data').then((r) => r.json()),
+    fetch(`/api/reports/dashboard?semestre=${encodeURIComponent(cachedSem)}&reportType=${encodeURIComponent(activeType)}`).then((r) => r.json())
+  ]);
+
+  let targetSem = cachedSem;
+  if (initSettled.status === 'fulfilled' && initSettled.value?.success && initSettled.value.data?.semestres?.length) {
+    const initData = initSettled.value.data;
+    const defSem = initData.defaultSemestre || '2026-2';
+    st.defaultSemestre = defSem;
+    try { localStorage.setItem('epis_default_semestre', defSem); } catch {}
+    semesterSel.innerHTML = initData.semestres
+      .map((s) => `<option value="${esc(s.codigo)}">Semestre ${esc(s.codigo)}${s.codigo === defSem ? ' ★' : ''}</option>`)
+      .join('');
+    targetSem = initData.semestres.some((s) => s.codigo === defSem) ? defSem : initData.semestres[0].codigo;
+    semesterSel.value = targetSem;
+  }
+
+  const prefetchedDash =
+    targetSem === cachedSem && dashSettled.status === 'fulfilled' && dashSettled.value?.success
+      ? dashSettled.value
+      : null;
+
+  await loadAllData(prefetchedDash);
+  Promise.allSettled([loadUsersAdmin(), loadHistoryCalendar(true), loadCargaAdmin()]);
 }
 
 const ALL_CONTENT_VIEWS = ['panorama', 'detalle', 'auditoria', 'matriz', 'silabos', 'usuarios', 'carga', 'historial'];
@@ -304,7 +351,7 @@ window.switchSection = (section) => {
 
   applyActiveSubTabView();
 
-  if (section === 'auditoria_drive') loadDetailedAuditData();
+  if (section === 'auditoria_drive') loadDetailedAuditData(false);
   if (section === 'usuarios') loadUsersAdmin();
   if (section === 'gestion_drive') loadCargaAdmin();
   if (section === 'historial') loadHistoryCalendar(false);
@@ -323,14 +370,27 @@ window.switchSubTab = (section, subtab) => {
 let activeLoadSeq = 0;
 
 // ---- Reportes ----
-async function loadAllData() {
+async function loadAllData(prefetched = null) {
   const seq = ++activeLoadSeq;
-  showSplash(`Cargando ${reportTypeSel.options[reportTypeSel.selectedIndex].text}...`);
+  const isInitial = !st.initialLoaded;
+  const refreshBtn = document.getElementById('load-report-btn');
+  const reportText = reportTypeSel.options[reportTypeSel.selectedIndex]?.text || 'Cumplimiento';
+
+  if (isInitial) {
+    showSplash(`Cargando ${reportText}...`);
+  } else {
+    setTopLoading(true, refreshBtn);
+  }
+
   try {
     const sem = semesterSel.value;
     const type = reportTypeSel.value;
+    const hasPrefetch = Boolean(prefetched && typeof prefetched === 'object' && prefetched.success && Array.isArray(prefetched.data));
 
-    const activeRes = await fetch(`/api/reports/dashboard?semestre=${encodeURIComponent(sem)}&reportType=${encodeURIComponent(type)}`).then((r) => r.json());
+    const activeRes = hasPrefetch
+      ? prefetched
+      : await fetch(`/api/reports/dashboard?semestre=${encodeURIComponent(sem)}&reportType=${encodeURIComponent(type)}`).then((r) => r.json());
+
     if (seq !== activeLoadSeq) return;
     if (!activeRes.success) throw new Error(activeRes.message || 'No se pudo cargar el tablero.');
 
@@ -338,7 +398,12 @@ async function loadAllData() {
     st.auditLogs = activeRes.auditLogs || [];
     st.moduleStats = [];
     renderAll();
-    hideSplash();
+
+    if (isInitial) {
+      document.getElementById('adminAppShell').classList.remove('hidden');
+      st.initialLoaded = true;
+      hideSplash();
+    }
 
     const remaining = REPORT_META.filter((m) => m.id !== type);
     const resultsById = { [type]: activeRes.data || [] };
@@ -370,7 +435,10 @@ async function loadAllData() {
     renderModuleBars();
   } catch (err) {
     console.error(err);
-    hideSplash();
+    if (isInitial) {
+      document.getElementById('adminAppShell').classList.remove('hidden');
+      hideSplash();
+    }
     Swal.fire({
       icon: 'warning',
       title: 'Conexión lenta o interrumpida',
@@ -382,6 +450,8 @@ async function loadAllData() {
     }).then((r) => {
       if (r.isConfirmed) enterAdminApp(st.adminUser || { nombre_completo: 'ADMINISTRADOR EPIS', rol: 'admin' });
     });
+  } finally {
+    if (!isInitial) setTopLoading(false, refreshBtn);
   }
 }
 
@@ -476,7 +546,17 @@ function renderModuleBars() {
   const activeId = reportTypeSel.value;
   const el = document.getElementById('moduleBars');
   if (!st.moduleStats || !st.moduleStats.length) {
-    el.innerHTML = `<div class="w-full h-36 flex items-center justify-center text-xs text-slate-400">Cargando comparativa de entregables...</div>`;
+    el.innerHTML = REPORT_META.map((m, idx) => {
+      const h = [62, 46, 38, 28, 52, 34][idx % 6];
+      return `
+        <div class="flex-1 flex flex-col items-center gap-2 animate-pulse">
+          <span class="h-3 w-7 rounded bg-slate-200"></span>
+          <div class="w-full max-w-[44px] h-36 bg-slate-100 rounded-xl flex items-end overflow-hidden p-1">
+            <div class="w-full rounded-lg bg-slate-200/90" style="height:${h}%"></div>
+          </div>
+          <span class="text-[11px] text-slate-400 truncate">${m.short}</span>
+        </div>`;
+    }).join('');
     return;
   }
   el.innerHTML = st.moduleStats
@@ -1767,9 +1847,20 @@ window.confirmImportCarga = async () => {
 };
 
 // ---- Auditoría Unificada: Matriz 45 Carpetas & Control de Sílabos ----
-window.loadDetailedAuditData = async () => {
+window.loadDetailedAuditData = async (force = true) => {
+  const sem = semesterSel.value || st.defaultSemestre || '2026-2';
+  if (!force && st.auditRowsLoadedSem === sem && st.auditRows.length > 0) {
+    renderUnifiedAudit();
+    return;
+  }
+  const mtBody = document.querySelector('#matrizTable tbody');
+  const silBody = document.getElementById('silabosTableBody');
+  if (!st.auditRows.length || st.auditRowsLoadedSem !== sem) {
+    if (mtBody) mtBody.innerHTML = '<tr><td colspan="12" class="py-12 text-center text-xs text-slate-400">Cargando matriz de 45 carpetas desde Drive y Supabase...</td></tr>';
+    if (silBody) silBody.innerHTML = '<tr><td colspan="7" class="py-12 text-center text-xs text-slate-400">Cargando control de sílabos...</td></tr>';
+  }
+  setTopLoading(true);
   try {
-    const sem = semesterSel.value || st.defaultSemestre || '2026-2';
     const res = await fetch(`/api/reports/detailed?semestre=${encodeURIComponent(sem)}`).then((r) => r.json());
     if (!res.success) return;
     st.auditCatalog = res.catalog || [];
@@ -1778,6 +1869,8 @@ window.loadDetailedAuditData = async () => {
     renderUnifiedAudit();
   } catch (err) {
     console.error('Error cargando auditoría detallada:', err);
+  } finally {
+    setTopLoading(false);
   }
 };
 
@@ -2523,15 +2616,18 @@ document.getElementById('export-btn').addEventListener('click', () => {
   a.click();
 });
 
-document.getElementById('load-report-btn').addEventListener('click', loadAllData);
+document.getElementById('load-report-btn').addEventListener('click', () => loadAllData());
 semesterSel.addEventListener('change', () => {
+  st.auditRowsLoadedSem = null;
   loadAllData();
-  loadDetailedAuditData();
+  if (st.section === 'auditoria_drive') {
+    loadDetailedAuditData(true);
+  }
   if (st.section === 'historial' && document.getElementById('historySemesterOnly')?.checked) {
     loadHistoryCalendar(true);
   }
 });
-reportTypeSel.addEventListener('change', loadAllData);
+reportTypeSel.addEventListener('change', () => loadAllData());
 
 // ---- Calendario e Historial de Actualizaciones ----
 const HISTORY_CAT_META = {

@@ -12,18 +12,19 @@
 </head>
 <body class="bg-[#F7F9FC] text-slate-800 antialiased text-[13px]">
 
-  <!-- SPLASH DE CARGA -->
-  <div id="splashScreen" class="fixed inset-0 z-50 bg-[#F7F9FC]/80 backdrop-blur-md flex items-center justify-center transition-opacity duration-300">
-    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-xl p-7 w-full max-w-xs text-center space-y-4">
-      <div class="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-blue-700 to-teal-600 text-white flex items-center justify-center shadow-md font-bold text-base">
-        EP
+  <!-- PANTALLA COMPLETA DE CARGA LIMPIA (SIN CAJA) -->
+  <div id="splashScreen" class="fixed inset-0 z-50 bg-[#F7F9FC] flex flex-col items-center justify-center p-6 transition-opacity duration-300" style="background-image: radial-gradient(circle at 20% 20%, rgba(29,78,216,0.08) 0%, transparent 45%), radial-gradient(circle at 82% 78%, rgba(13,148,136,0.08) 0%, transparent 45%);">
+    <div class="flex flex-col items-center text-center space-y-5 max-w-xs w-full">
+      <div class="relative flex items-center justify-center">
+        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#0F294D] via-[#1D4ED8] to-[#0D9488] text-white flex items-center justify-center shadow-[0_14px_34px_-8px_rgba(29,78,216,0.45)] font-extrabold text-lg tracking-tight">EP</div>
+        <span class="absolute -inset-2 rounded-[22px] border-2 border-blue-500/20 border-t-blue-600 animate-spin" style="animation-duration: 1.4s;"></span>
       </div>
-      <div>
-        <div class="text-base font-bold text-slate-900">Portafolio EPIS</div>
-        <p id="splashText" class="text-sm text-slate-600 mt-1">Cargando semestre académico...</p>
+      <div class="space-y-1">
+        <div class="text-base font-bold tracking-tight text-slate-900">Portafolio EPIS</div>
+        <p id="splashText" class="text-xs font-medium text-slate-500">Cargando semestre académico...</p>
       </div>
-      <div class="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-        <div class="h-full bg-gradient-to-r from-blue-700 to-teal-600 rounded-full splash-bar"></div>
+      <div class="h-1 w-44 bg-slate-200/80 rounded-full overflow-hidden">
+        <div class="h-full bg-gradient-to-r from-[#1D4ED8] via-[#0EA5E9] to-[#0D9488] rounded-full splash-bar"></div>
       </div>
     </div>
   </div>

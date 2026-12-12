@@ -47,8 +47,18 @@ body {
   100% { width: 100%; }
 }
 
+@keyframes indeterminateSlide {
+  0% { transform: translateX(-100%); width: 42%; }
+  55% { transform: translateX(75%); width: 52%; }
+  100% { transform: translateX(250%); width: 42%; }
+}
+
 .splash-bar {
-  animation: loadBar 0.6s ease-out forwards;
+  animation: indeterminateSlide 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.top-progress-bar {
+  animation: indeterminateSlide 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 .reveal {
