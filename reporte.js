@@ -1380,19 +1380,160 @@ window.saveCargaAssignment = async () => {
   await loadCargaAdmin();
 };
 
-window.deleteCargaAssignment = async (id) => {
+window.deleteCargaAssignment = async (id, fromView = 'carga') => {
+  setTopLoading(true);
+  let impact = null;
+  try {
+    const res = await fetch(`/api/admin/carga/impact?id=${encodeURIComponent(id)}`);
+    const json = await res.json();
+    if (!res.ok || !json.success || !json.impact) {
+      throw new Error(
+        res.status === 404 && String(json?.message || '').toLowerCase().includes('ruta')
+          ? 'Publica la nueva versión de Código_Supabase_Full.gs en Apps Script para habilitar la verificación de registros y Drive antes de eliminar.'
+          : (json?.message || 'No se pudo verificar los registros vinculados del curso.')
+      );
+    }
+    impact = json.impact;
+  } catch (err) {
+    setTopLoading(false);
+    await Swal.fire({ icon: 'error', title: 'No se pudo verificar', text: err.message });
+    return;
+  } finally {
+    setTopLoading(false);
+  }
+
+  const c = impact.carga || {};
+  const reports = impact.reports || [];
+  const drive = impact.drive || {};
+  const hasAny = Boolean(impact.hasAnyData);
+
+  const reportsListHtml = reports.length
+    ? `<div class="rounded-xl bg-rose-50/80 border border-rose-200 p-3 text-left space-y-1.5">
+        <div class="text-[11px] font-bold text-rose-800 uppercase tracking-wide">Registros en el sistema que se borrarán permanentemente (${reports.length})</div>
+        <ul class="space-y-1 text-xs text-rose-900">
+          ${reports
+            .map((r) => {
+              const extra = r.filesCount > 0 ? ` · <strong>${r.filesCount} archivo(s)</strong> en ${r.foldersWithFiles} carpeta(s)` : '';
+              return `<li class="flex items-center justify-between gap-2">
+                <span>• ${esc(r.tipo)}${extra}</span>
+                <span class="px-2 py-0.5 rounded-full bg-white border border-rose-200 text-[10px] font-semibold text-rose-700 shrink-0">${esc(r.estado)}</span>
+              </li>`;
+            })
+            .join('')}
+        </ul>
+      </div>`
+    : '';
+
+  const driveItemsSummary = [];
+  if (drive.hasCourseFolder) {
+    const filesTxt = drive.totalEvidenceFiles > 0
+      ? `${drive.totalEvidenceFiles} archivo(s) en ${drive.foldersWithFiles} carpeta(s)`
+      : 'estructura de carpetas inicializada';
+    driveItemsSummary.push(
+      `<div class="flex items-center justify-between gap-2">
+        <span>📁 Carpeta de Evidencias (${filesTxt})</span>
+        <a href="${esc(drive.courseFolderUrl)}" target="_blank" rel="noopener" class="text-blue-700 hover:underline font-semibold shrink-0">Ver Drive ↗</a>
+      </div>`
+    );
+  }
+  if (drive.reportDriveFiles?.length) {
+    driveItemsSummary.push(
+      `<div>📄 ${drive.reportDriveFiles.length} informe(s) generado(s) en Drive: ${drive.reportDriveFiles.map((f) => esc(f.label)).join(', ')}</div>`
+    );
+  }
+
+  const driveHtml = drive.hasDriveLinks
+    ? `<div class="rounded-xl bg-amber-50/90 border border-amber-200 p-3 text-left space-y-2">
+        <div class="text-[11px] font-bold text-amber-900 uppercase tracking-wide">⚠️ Vinculación detectada en Google Drive</div>
+        <div class="space-y-1 text-xs text-amber-900">${driveItemsSummary.join('')}</div>
+        <label class="flex items-start gap-2 pt-2 border-t border-amber-200/80 cursor-pointer select-none">
+          <input id="chkDeleteDriveTrash" type="checkbox" class="mt-0.5 rounded border-amber-400 text-rose-600 focus:ring-rose-500" />
+          <span class="text-[11px] text-amber-950 leading-snug">
+            <strong>También enviar a la Papelera de Google Drive</strong> la carpeta y archivos vinculados (recuperable 30 días).
+            <span class="block text-amber-800/90 font-normal mt-0.5">Si lo dejas desmarcado, solo se borra del sistema y Drive queda intacto.</span>
+          </span>
+        </label>
+      </div>`
+    : '';
+
+  const cleanInfoHtml = !hasAny
+    ? `<div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3 text-left text-xs text-emerald-800">
+        ✅ Este curso <strong>no tiene informes registrados ni carpetas vinculadas en Google Drive</strong>. Puedes eliminarlo de forma segura.
+      </div>`
+    : `<div class="rounded-xl bg-blue-50/80 border border-blue-200 p-2.5 text-left text-[11px] text-blue-800">
+        💡 <strong>Consejo:</strong> si solo quieres bloquear el acceso al docente sin perder sus registros ni Drive, cambia su estado a <strong>No corresponde</strong>.
+      </div>
+      <label class="flex items-start gap-2 pt-1 text-left cursor-pointer select-none">
+        <input id="chkConfirmDeleteImpact" type="checkbox" class="mt-0.5 rounded border-slate-300 text-rose-600 focus:ring-rose-500" />
+        <span class="text-xs font-semibold text-slate-700 leading-snug">Entiendo la advertencia y deseo eliminar este curso y sus registros del sistema.</span>
+      </label>`;
+
   const conf = await Swal.fire({
-    icon: 'warning',
-    title: '¿Quitar asignación?',
-    text: 'Se retirará este curso de la carga académica del semestre seleccionado.',
+    icon: hasAny ? 'warning' : 'question',
+    title: hasAny ? '⚠️ Curso con registros y/o Drive vinculado' : '¿Eliminar curso del semestre?',
+    width: hasAny ? 560 : 460,
+    html: `<div class="space-y-3 text-xs text-slate-600">
+      <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 text-left">
+        <div class="font-bold text-slate-900">${esc(c.codigo_curso)} · ${esc(c.nombre_curso)} <span class="text-blue-700">(Sec. ${esc(c.seccion)})</span></div>
+        <div class="text-[11px] text-slate-500 mt-0.5">Semestre ${esc(c.semestre)} · ${esc(c.docente_nombre)}</div>
+      </div>
+      ${reportsListHtml}
+      ${driveHtml}
+      ${cleanInfoHtml}
+    </div>`,
     showCancelButton: true,
-    confirmButtonText: 'Sí, quitar',
+    confirmButtonText: hasAny ? 'Eliminar definitivamente' : 'Sí, eliminar',
     cancelButtonText: 'Cancelar',
-    confirmButtonColor: '#DC2626'
+    confirmButtonColor: '#DC2626',
+    preConfirm: () => {
+      if (hasAny) {
+        const ack = document.getElementById('chkConfirmDeleteImpact')?.checked;
+        if (!ack) {
+          Swal.showValidationMessage('Marca la casilla de confirmación para eliminar un curso con registros.');
+          return false;
+        }
+      }
+      return {
+        trashDrive: Boolean(document.getElementById('chkDeleteDriveTrash')?.checked)
+      };
+    }
   });
+
   if (!conf.isConfirmed) return;
-  await fetch(`/api/admin/carga?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
-  await loadCargaAdmin();
+  const trashDrive = conf.value?.trashDrive ? '1' : '0';
+
+  setTopLoading(true);
+  try {
+    const delRes = await fetch(`/api/admin/carga?id=${encodeURIComponent(id)}&trashDrive=${trashDrive}`, { method: 'DELETE' });
+    const delJson = await delRes.json();
+    if (!delRes.ok || !delJson.success) throw new Error(delJson?.message || 'No se pudo eliminar la asignación.');
+
+    st.auditRowsLoadedSem = null;
+    if (fromView === 'cursos_revision') {
+      await loadCursosRevisionAdmin(st.cursosRev.semestre || c.semestre);
+    } else {
+      await loadCargaAdmin();
+    }
+    if (semesterSel.value === c.semestre) {
+      loadAllData();
+    }
+
+    const driveMsg = trashDrive === '1'
+      ? ` Drive enviado a papelera (${delJson.drive?.trashedFolders || 0} carpeta, ${delJson.drive?.trashedFiles || 0} archivo(s)).`
+      : (drive.hasDriveLinks ? ' La carpeta de Google Drive se conservó intacta.' : '');
+
+    Swal.fire({
+      icon: 'success',
+      title: 'Curso eliminado',
+      text: `Se eliminó ${c.codigo_curso} (Sec. ${c.seccion}) del semestre ${c.semestre}.${driveMsg}`,
+      timer: 3200,
+      showConfirmButton: false
+    });
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'Error al eliminar', text: err.message });
+  } finally {
+    setTopLoading(false);
+  }
 };
 
 window.triggerGenerateFolders = async () => {
@@ -3591,6 +3732,9 @@ window.renderCursosRevisionView = () => {
                   : ''
               }
               ${toggleBtnHtml}
+              <button type="button" onclick="deleteCargaAssignment('${esc(r.id)}', 'cursos_revision')" title="Eliminar curso del semestre (verifica registros y Drive)" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-200 transition-colors cursor-pointer" aria-label="Eliminar curso">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3m-9 0h12"/></svg>
+              </button>
             </div>
           </td>
         </tr>`;
