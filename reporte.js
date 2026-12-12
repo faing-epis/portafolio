@@ -2538,9 +2538,17 @@ window.openEvidenceDrawer = (idUnico, highlightKey = null, focusCategory = null)
         </div>
         <div class="flex flex-wrap items-center gap-2">
           ${row.firma_drive_url ? `<a href="${esc(row.firma_drive_url)}" target="_blank" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold hover:bg-emerald-100">✓ Firma registrada ↗</a>` : '<span class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold">Firma pendiente</span>'}
+          <button type="button" id="btnSyncSingleCourseDrive" onclick="syncSingleCourseDrive('${esc(row.id_unico)}')" title="Consultar Google Drive en tiempo real para este curso" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-[11px] font-semibold transition-colors cursor-pointer">🔄 Sincronizar Drive</button>
           ${row.drive_course_folder_url ? `<a href="${esc(row.drive_course_folder_url)}" target="_blank" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold shadow-2xs transition-colors">Abrir carpeta Drive ↗</a>` : ''}
         </div>
       </div>
+      ${(() => {
+        if (!row.last_drive_sync_at) {
+          return '<div class="text-[11px] text-amber-700">Aún no sincronizado desde Drive en el sistema actual. Usa <strong>Sincronizar Drive</strong> para leer los archivos reales.</div>';
+        }
+        const dt = formatLimaDateTime(row.last_drive_sync_at);
+        return `<div class="text-[11px] text-slate-500">Última lectura de Drive: <strong class="text-slate-700">${esc(dt.fecha)}${dt.hora ? ' · ' + esc(dt.hora) : ''}</strong></div>`;
+      })()}
       <div class="w-full h-2.5 rounded-full bg-slate-200/80 overflow-hidden">
         <div class="h-full rounded-full bg-gradient-to-r from-blue-600 to-teal-500 transition-all" style="width:${mandPct}%"></div>
       </div>
@@ -3797,6 +3805,232 @@ window.editCourseNoRevisionMsg = async (semestre, idUnico, codigoCurso, title, c
     requiereRevision: false,
     motivoNoRevision: String(value || '').trim()
   });
+};
+
+window.syncSingleCourseDrive = async (idUnico) => {
+  const btn = document.getElementById('btnSyncSingleCourseDrive');
+  const origHtml = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '⏳ Leyendo Drive...';
+  }
+  setTopLoading(true);
+  try {
+    const sem = semesterSel.value || st.defaultSemestre || '2026-2';
+    const res = await fetch('/api/admin/sync-drive-counts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ semestre: sem, idUnico })
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(
+        res.status === 404 && String(json?.message || '').toLowerCase().includes('ruta')
+          ? 'Publica la nueva versión de Código_Supabase_Full.gs en Apps Script para activar la sincronización en tiempo real.'
+          : (json?.message || 'No se pudo sincronizar con Google Drive.')
+      );
+    }
+    const r = (json.results || [])[0];
+    if (!r || r.skipped) {
+      Swal.fire({ icon: 'info', title: 'Sin carpetas vinculadas', text: r?.reason || 'Este curso aún no tiene URLs de carpetas en Google Drive.' });
+      return;
+    }
+
+    const row = st.auditRows.find((x) => x.id_unico === idUnico);
+    if (row) {
+      if (r.carpetas) row.carpetas = r.carpetas;
+      if (r.last_drive_sync_at) row.last_drive_sync_at = r.last_drive_sync_at;
+      if (r.drive_course_folder_url && !row.drive_course_folder_url) row.drive_course_folder_url = r.drive_course_folder_url;
+    }
+    renderUnifiedAudit();
+    renderSilabosView();
+    window.openEvidenceDrawer(idUnico, st.activeEvidenceCell?.key || null, st.activeEvidenceCell?.cat || null);
+
+    Swal.fire({
+      toast: true,
+      position: 'top-end',
+      icon: 'success',
+      title: `Drive actualizado: ${r.totalFiles} archivo(s) en ${r.foldersWithFiles} carpeta(s)`,
+      timer: 2800,
+      showConfirmButton: false
+    });
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'Error al sincronizar', text: err.message });
+  } finally {
+    setTopLoading(false);
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml || '🔄 Sincronizar Drive';
+    }
+  }
+};
+
+window.openSyncDriveSemesterModal = async () => {
+  const sem = semesterSel.value || st.defaultSemestre || '2026-2';
+  if (!st.auditRows.length || st.auditRowsLoadedSem !== sem) {
+    await loadDetailedAuditData();
+  }
+
+  const syncable = (st.auditRows || []).filter((r) => {
+    const c = r.carpetas || {};
+    return Object.keys(c).some((k) => {
+      const u = String(c[k]?.url || '');
+      return u.includes('drive.google.com') && !u.includes('SIM_');
+    });
+  });
+
+  if (!syncable.length) {
+    Swal.fire({
+      icon: 'info',
+      title: 'Sin carpetas de Drive vinculadas',
+      text: `No se encontraron cursos con URLs de Google Drive registradas en el semestre ${sem}.`
+    });
+    return;
+  }
+
+  const conf = await Swal.fire({
+    icon: 'info',
+    title: `Sincronizar Google Drive (${sem})`,
+    width: 560,
+    html: `<div class="space-y-3 text-xs text-slate-600 text-left">
+      <div class="rounded-xl bg-blue-50/80 border border-blue-200 p-3 space-y-1.5 text-blue-950">
+        <div class="font-bold text-blue-900">¿Por qué sirve esta sincronización?</div>
+        <p class="leading-relaxed">La tabla muestra normalmente la <strong>última foto guardada en el sistema</strong> cuando el docente actualizó desde el portal. Si un docente subió, renombró o borró archivos <strong>entrando directo a su URL de Google Drive de forma externa</strong> (o en semestres importados como 2025-2), aquí se actualiza todo con la versión real de Drive en este instante.</p>
+      </div>
+      <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="font-semibold text-slate-700">Cursos a escanear en ${esc(sem)}:</span>
+          <span class="px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 font-bold tabular-nums">${syncable.length} de ${st.auditRows.length}</span>
+        </div>
+        <ul class="space-y-1 text-[11px] text-slate-600 pt-1">
+          <li>✅ <strong>Solo lectura en Google Drive:</strong> no crea, borra ni modifica ningún archivo ni carpeta.</li>
+          <li>✅ <strong>Conserva datos del docente:</strong> respeta marcas <em>No Aplica</em>, firma y estado del informe.</li>
+          <li>⏱️ Se procesa en lotes de 2 cursos con progreso en vivo (puedes detenerlo en cualquier momento).</li>
+        </ul>
+      </div>
+    </div>`,
+    showCancelButton: true,
+    confirmButtonText: `🔄 Sincronizar ${syncable.length} curso(s) ahora`,
+    cancelButtonText: 'Cancelar',
+    confirmButtonColor: '#0F766E'
+  });
+
+  if (!conf.isConfirmed) return;
+
+  let stopRequested = false;
+  let processed = 0;
+  let updatedCount = 0;
+  let totalFilesFound = 0;
+  let errorCount = 0;
+  const BATCH_SIZE = 2;
+
+  Swal.fire({
+    title: `Leyendo Google Drive (${sem})...`,
+    width: 500,
+    allowOutsideClick: false,
+    allowEscapeKey: false,
+    showConfirmButton: false,
+    showCancelButton: true,
+    cancelButtonText: 'Detener después de este lote',
+    cancelButtonColor: '#64748B',
+    html: `<div class="space-y-3 text-xs text-slate-600">
+      <div id="syncDriveStatusText" class="font-semibold text-slate-800">Iniciando escaneo en tiempo real...</div>
+      <div class="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
+        <div id="syncDriveProgressBar" class="h-full bg-gradient-to-r from-teal-500 to-blue-600 rounded-full transition-all duration-300" style="width:2%"></div>
+      </div>
+      <div id="syncDriveMeta" class="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+        <span>0 / ${syncable.length} cursos</span>
+        <span>0 archivos detectados</span>
+      </div>
+    </div>`,
+    didOpen: () => {
+      const cancelBtn = Swal.getCancelButton();
+      if (cancelBtn) {
+        cancelBtn.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          stopRequested = true;
+          cancelBtn.disabled = true;
+          cancelBtn.textContent = 'Deteniendo...';
+        });
+      }
+    }
+  });
+
+  setTopLoading(true);
+  try {
+    for (let i = 0; i < syncable.length; i += BATCH_SIZE) {
+      if (stopRequested) break;
+      const batch = syncable.slice(i, i + BATCH_SIZE);
+      const batchLabel = batch.map((x) => `${x.codigo} (${x.seccion})`).join(' · ');
+      const statusEl = document.getElementById('syncDriveStatusText');
+      if (statusEl) statusEl.textContent = `Escaneando ${batchLabel}...`;
+
+      const res = await fetch('/api/admin/sync-drive-counts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ semestre: sem, idUnicos: batch.map((x) => x.id_unico) })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        if (res.status === 404 && String(json?.message || '').toLowerCase().includes('ruta')) {
+          throw new Error('Publica la nueva versión de Código_Supabase_Full.gs en Apps Script para activar la sincronización en tiempo real.');
+        }
+        errorCount += batch.length;
+      } else {
+        (json.results || []).forEach((r) => {
+          if (r.updated) {
+            updatedCount++;
+            totalFilesFound += Number(r.totalFiles || 0);
+          } else {
+            errorCount++;
+          }
+        });
+      }
+
+      processed += batch.length;
+      const pct = Math.min(100, Math.round((processed / syncable.length) * 100));
+      const barEl = document.getElementById('syncDriveProgressBar');
+      const metaEl = document.getElementById('syncDriveMeta');
+      if (barEl) barEl.style.width = `${pct}%`;
+      if (metaEl) {
+        metaEl.innerHTML = `<span>${processed} / ${syncable.length} cursos (${pct}%)</span><span>${totalFilesFound} archivo(s) detectados</span>`;
+      }
+    }
+
+    if (updatedCount > 0) {
+      try {
+        await fetch('/api/admin/sync-drive-counts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            semestre: sem,
+            logOnly: true,
+            summaryText: `Sincronizó Drive en tiempo real (${sem}): ${updatedCount} curso(s) · ${totalFilesFound} archivo(s) detectados`,
+            detalle: { updatedCount, totalFilesFound, errorCount, stoppedEarly: stopRequested }
+          })
+        });
+      } catch {}
+    }
+
+    st.auditRowsLoadedSem = null;
+    await loadDetailedAuditData();
+
+    Swal.fire({
+      icon: errorCount && !updatedCount ? 'error' : 'success',
+      title: stopRequested ? 'Sincronización detenida' : 'Sincronización completada',
+      html: `<div class="text-xs text-slate-600 space-y-1.5">
+        <div><strong>${updatedCount}</strong> de <strong>${syncable.length}</strong> curso(s) actualizados desde Google Drive en tiempo real.</div>
+        <div>Total de evidencias detectadas: <strong class="text-teal-700">${totalFilesFound} archivo(s)</strong>.</div>
+        ${errorCount ? `<div class="text-amber-700">${errorCount} curso(s) omitidos o con error de acceso en Drive.</div>` : ''}
+      </div>`,
+      confirmButtonColor: '#1D4ED8'
+    });
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'No se pudo completar', text: err.message });
+  } finally {
+    setTopLoading(false);
+  }
 };
 
 initAdminDrawerResize();
