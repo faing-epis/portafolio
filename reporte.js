@@ -3405,7 +3405,7 @@ window.loadCursosRevisionAdmin = async (explicitSem = null) => {
   const targetSem = explicitSem || semSel?.value || semesterSel.value || st.defaultSemestre || '2026-2';
   const bodyEl = document.getElementById('cursosRevTableBody');
   if (bodyEl) {
-    bodyEl.innerHTML = '<tr><td colspan="7" class="py-12 text-center text-xs text-slate-400">Cargando cursos del semestre...</td></tr>';
+    bodyEl.innerHTML = '<tr><td colspan="6" class="py-12 text-center text-xs text-slate-400">Cargando cursos del semestre...</td></tr>';
   }
   setTopLoading(true);
   try {
@@ -3447,7 +3447,7 @@ window.loadCursosRevisionAdmin = async (explicitSem = null) => {
 
     renderCursosRevisionView();
   } catch (err) {
-    if (bodyEl) bodyEl.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-xs text-rose-600">${esc(err.message)}</td></tr>`;
+    if (bodyEl) bodyEl.innerHTML = `<tr><td colspan="6" class="py-10 text-center text-xs text-rose-600">${esc(err.message)}</td></tr>`;
   } finally {
     setTopLoading(false);
   }
@@ -3498,8 +3498,7 @@ window.renderCursosRevisionView = () => {
       ${thSort('cursos_rev', 'ciclo', 'Ciclo', 'renderCursosRevisionView', 'py-3 px-3 text-center whitespace-nowrap')}
       ${thSort('cursos_rev', 'seccion', 'Sec.', 'renderCursosRevisionView', 'py-3 px-3 text-center whitespace-nowrap')}
       ${thSort('cursos_rev', 'docente_nombre', 'Docente', 'renderCursosRevisionView', 'py-3 px-3')}
-      ${thSort('cursos_rev', 'requiere_revision', 'Revisión', 'renderCursosRevisionView', 'py-3 px-3 text-center whitespace-nowrap')}
-      <th class="py-3 pl-3 pr-5 text-right whitespace-nowrap">Acción</th>
+      ${thSort('cursos_rev', 'requiere_revision', 'Estado', 'renderCursosRevisionView', 'py-3 pl-3 pr-5 text-right whitespace-nowrap')}
     </tr>`;
   }
 
@@ -3507,11 +3506,6 @@ window.renderCursosRevisionView = () => {
   const cicloFilter = document.getElementById('cursosRevCicloSelect')?.value || '';
   const areaFilter = document.getElementById('cursosRevAreaSelect')?.value || '';
   const mode = st.cursosRev.filter || 'all';
-
-  const sectionCountByCode = {};
-  rows.forEach((r) => {
-    sectionCountByCode[r.codigo_curso] = (sectionCountByCode[r.codigo_curso] || 0) + 1;
-  });
 
   const filtered = rows.filter((r) => {
     const isRev = r.requiere_revision !== false;
@@ -3540,7 +3534,7 @@ window.renderCursosRevisionView = () => {
   if (countEl) countEl.textContent = `${sorted.length} de ${totalSec} secciones`;
 
   if (!sorted.length) {
-    bodyEl.innerHTML = '<tr><td colspan="7" class="py-10 text-center text-xs text-slate-500">No hay cursos que coincidan con los filtros seleccionados.</td></tr>';
+    bodyEl.innerHTML = '<tr><td colspan="6" class="py-10 text-center text-xs text-slate-500">No hay cursos que coincidan con los filtros seleccionados.</td></tr>';
     return;
   }
 
@@ -3550,14 +3544,22 @@ window.renderCursosRevisionView = () => {
     .map((r) => {
       const isRev = r.requiere_revision !== false;
       const safeId = esc(r.id_unico).replace(/'/g, "\\'");
-      const safeCod = esc(r.codigo_curso).replace(/'/g, "\\'");
       const safeNom = esc(r.nombre_curso).replace(/'/g, "\\'");
       const safeMot = esc(r.motivo_no_revision || '').replace(/'/g, "\\'");
-      const hasMultiSec = (sectionCountByCode[r.codigo_curso] || 0) > 1;
 
-      const statusBadgeHtml = isRev
-        ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold whitespace-nowrap">✅ En revisión</span>`
-        : `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-semibold whitespace-nowrap">⛔ No corresponde</span>`;
+      const toggleBtnHtml = isRev
+        ? `<button type="button" onclick="toggleCourseRevision({semestre:'${safeSem}',idUnico:'${safeId}',requiereRevision:false})" title="Clic para cambiar a No corresponde" class="group inline-flex items-center gap-2 pl-2 pr-3 py-1 rounded-full bg-emerald-50 hover:bg-rose-50 text-emerald-700 hover:text-rose-700 border border-emerald-200 hover:border-rose-300 text-[11px] font-semibold transition-all cursor-pointer">
+            <span class="relative inline-flex h-4 w-7 items-center rounded-full bg-emerald-500 group-hover:bg-rose-400 transition-colors shrink-0">
+              <span class="inline-block h-3 w-3 translate-x-3.5 rounded-full bg-white shadow-xs transition-transform"></span>
+            </span>
+            <span>Corresponde</span>
+          </button>`
+        : `<button type="button" onclick="toggleCourseRevision({semestre:'${safeSem}',idUnico:'${safeId}',requiereRevision:true})" title="Clic para habilitar revisión (Corresponde)" class="group inline-flex items-center gap-2 pl-2 pr-3 py-1 rounded-full bg-rose-50 hover:bg-emerald-50 text-rose-700 hover:text-emerald-700 border border-rose-200 hover:border-emerald-300 text-[11px] font-semibold transition-all cursor-pointer">
+            <span class="relative inline-flex h-4 w-7 items-center rounded-full bg-rose-400 group-hover:bg-emerald-500 transition-colors shrink-0">
+              <span class="inline-block h-3 w-3 translate-x-0.5 rounded-full bg-white shadow-xs transition-transform"></span>
+            </span>
+            <span>No corresponde</span>
+          </button>`;
 
       return `
         <tr class="${isRev ? 'hover:bg-slate-50/80' : 'bg-rose-50/25 hover:bg-rose-50/45'} transition-colors">
@@ -3581,26 +3583,14 @@ window.renderCursosRevisionView = () => {
               <span class="font-medium text-slate-700 leading-snug">${esc(r.docente_nombre)}</span>
             </div>
           </td>
-          <td class="py-3 px-3 text-center whitespace-nowrap">${statusBadgeHtml}</td>
           <td class="py-3 pl-3 pr-5 text-right whitespace-nowrap">
             <div class="inline-flex items-center justify-end gap-1.5">
               ${
                 !isRev
-                  ? `<button type="button" onclick="editCourseNoRevisionMsg('${safeSem}','${safeId}','','${safeNom} (Sec. ${esc(r.seccion)})','${safeMot}')" title="Editar aviso que verá el docente" class="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-700">💬 Aviso</button>`
+                  ? `<button type="button" onclick="editCourseNoRevisionMsg('${safeSem}','${safeId}','','${safeNom} (Sec. ${esc(r.seccion)})','${safeMot}')" title="Editar aviso que verá el docente" class="px-2.5 py-1 rounded-full bg-white hover:bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-700">💬 Aviso</button>`
                   : ''
               }
-              <button type="button" onclick="toggleCourseRevision({semestre:'${safeSem}',idUnico:'${safeId}',requiereRevision:${isRev ? 'false' : 'true'}})" class="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors ${
-                isRev
-                  ? 'bg-white hover:bg-rose-600 text-slate-700 hover:text-white border-slate-200 hover:border-rose-600'
-                  : 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600'
-              }">
-                ${isRev ? 'No corresponde' : 'Habilitar'}
-              </button>
-              ${
-                hasMultiSec
-                  ? `<button type="button" onclick="toggleCourseRevision({semestre:'${safeSem}',codigoCurso:'${safeCod}',requiereRevision:${isRev ? 'false' : 'true'}})" title="${isRev ? 'Marcar todas las secciones de ' + esc(r.codigo_curso) + ' como No corresponde' : 'Habilitar todas las secciones de ' + esc(r.codigo_curso)}" class="px-2 py-1.5 rounded-lg bg-slate-50 hover:bg-blue-50 text-slate-500 hover:text-blue-700 border border-slate-200 text-[10px] font-semibold">Todas (${sectionCountByCode[r.codigo_curso]})</button>`
-                  : ''
-              }
+              ${toggleBtnHtml}
             </div>
           </td>
         </tr>`;

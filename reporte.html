@@ -583,7 +583,7 @@
               </div>
               <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
                 <button type="button" data-revfilter="all" onclick="setCursosRevFilter('all')" class="revfilter-btn px-3 py-1 rounded-lg bg-white text-slate-900 shadow-xs text-xs font-semibold">Todos</button>
-                <button type="button" data-revfilter="active" onclick="setCursosRevFilter('active')" class="revfilter-btn px-3 py-1 rounded-lg text-slate-600 hover:text-slate-900 text-xs font-semibold">✅ En revisión</button>
+                <button type="button" data-revfilter="active" onclick="setCursosRevFilter('active')" class="revfilter-btn px-3 py-1 rounded-lg text-slate-600 hover:text-slate-900 text-xs font-semibold">✅ Corresponde</button>
                 <button type="button" data-revfilter="exempt" onclick="setCursosRevFilter('exempt')" class="revfilter-btn px-3 py-1 rounded-lg text-slate-600 hover:text-slate-900 text-xs font-semibold">⛔ No corresponde</button>
               </div>
               <select id="cursosRevCicloSelect" onchange="renderCursosRevisionView()" class="px-2.5 py-1.5 rounded-xl bg-[#F7F9FC] border border-slate-200 text-xs font-medium text-slate-700 focus:outline-none">
@@ -606,16 +606,16 @@
             <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5">
               <span class="font-bold text-slate-700 uppercase tracking-wider text-[10px]">Leyenda:</span>
               <span class="inline-flex items-center gap-1.5">
-                <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">✅ En revisión</span>
-                <span>Docente puede ingresar y cuenta en el % de cumplimiento</span>
+                <span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold">● Corresponde</span>
+                <span>Docente puede ingresar y cuenta en el % (clic para cambiar)</span>
               </span>
               <span class="inline-flex items-center gap-1.5">
-                <span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold">⛔ No corresponde</span>
+                <span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-semibold">○ No corresponde</span>
                 <span>Bloqueado con aviso al docente y excluido del %</span>
               </span>
               <span class="inline-flex items-center gap-1.5">
                 <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 font-semibold">💬 Aviso</span>
-                <span>Personaliza el mensaje que verá el docente</span>
+                <span>Personaliza el mensaje cuando no corresponde</span>
               </span>
             </div>
             <span id="cursosRevCountLabel" class="font-semibold text-slate-500 tabular-nums shrink-0">0 filas</span>
@@ -909,8 +909,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-  <script src="config.js?v=20261212-rev2"></script>
-  <script src="api-client.js?v=20261212-rev2"></script>
-  <script src="reporte.js?v=20261212-rev2"></script>
+  <script src="config.js?v=20261212-rev3"></script>
+  <script src="api-client.js?v=20261212-rev3"></script>
+  <script src="reporte.js?v=20261212-rev3"></script>
 </body>
 </html>
