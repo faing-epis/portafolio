@@ -206,18 +206,33 @@ function showAdminLoginGate() {
   setTimeout(() => document.getElementById('adminLoginUser').focus(), 50);
 }
 
+const LOGIN_SPINNER_SVG = `<svg class="animate-spin w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none"><circle class="opacity-30" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.2"/><path class="opacity-95" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"/></svg>`;
+
 async function submitAdminLogin() {
-  const user = document.getElementById('adminLoginUser').value.trim();
-  const password = document.getElementById('adminLoginPass').value;
+  const userEl = document.getElementById('adminLoginUser');
+  const passEl = document.getElementById('adminLoginPass');
+  const user = userEl.value.trim();
+  const password = passEl.value;
   const errEl = document.getElementById('adminLoginError');
   const btn = document.getElementById('adminLoginSubmitBtn');
   if (!user || !password) {
     errEl.textContent = 'Ingrese usuario y contraseña.';
     return;
   }
+  const origCls = btn.dataset.origCls || btn.className;
+  const origHtml = btn.dataset.origHtml || btn.innerHTML;
+  btn.dataset.origCls = origCls;
+  btn.dataset.origHtml = origHtml;
+
   btn.disabled = true;
-  btn.textContent = 'Verificando...';
+  userEl.disabled = true;
+  passEl.disabled = true;
+  userEl.classList.add('opacity-60');
+  passEl.classList.add('opacity-60');
+  btn.className = 'inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-amber-500 text-white text-sm font-bold shadow-md ring-4 ring-amber-300/60 cursor-wait transition-all';
+  btn.innerHTML = `${LOGIN_SPINNER_SVG}<span>Iniciando sesión...</span>`;
   errEl.textContent = '';
+  setTopLoading(true);
 
   try {
     const res = await fetch('/api/login', {
@@ -236,8 +251,14 @@ async function submitAdminLogin() {
   } catch (err) {
     errEl.textContent = err.message;
   } finally {
+    setTopLoading(false);
     btn.disabled = false;
-    btn.textContent = 'Ingresar →';
+    userEl.disabled = false;
+    passEl.disabled = false;
+    userEl.classList.remove('opacity-60');
+    passEl.classList.remove('opacity-60');
+    btn.className = origCls;
+    btn.innerHTML = origHtml;
   }
 }
 

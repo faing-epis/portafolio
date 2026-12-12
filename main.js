@@ -851,8 +851,18 @@ async function handleLoginSubmit() {
     if (errEl) errEl.textContent = 'Ingresa tu usuario (o apellido) y contraseña.';
     return;
   }
+  const origCls = btn.dataset.origCls || btn.className;
+  const origHtml = btn.dataset.origHtml || btn.innerHTML;
+  btn.dataset.origCls = origCls;
+  btn.dataset.origHtml = origHtml;
+
   btn.disabled = true;
-  btn.textContent = 'Verificando...';
+  teacherInput.disabled = true;
+  if (pwEl) pwEl.disabled = true;
+  teacherInput.classList.add('opacity-60');
+  pwEl?.classList.add('opacity-60');
+  btn.className = 'inline-flex items-center justify-center gap-2.5 min-w-[220px] px-8 py-3 rounded-full bg-amber-500 text-white text-sm font-bold shadow-md ring-4 ring-amber-300/60 cursor-wait transition-all';
+  btn.innerHTML = `${SAVING_SPINNER_SVG}<span>Iniciando sesión...</span>`;
   if (errEl) errEl.textContent = '';
 
   try {
@@ -873,7 +883,12 @@ async function handleLoginSubmit() {
     if (errEl) errEl.textContent = err.message;
   } finally {
     btn.disabled = false;
-    btn.textContent = 'Ingresar →';
+    teacherInput.disabled = false;
+    if (pwEl) pwEl.disabled = false;
+    teacherInput.classList.remove('opacity-60');
+    pwEl?.classList.remove('opacity-60');
+    btn.className = origCls;
+    btn.innerHTML = origHtml;
   }
 }
 
