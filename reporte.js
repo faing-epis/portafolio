@@ -60,6 +60,12 @@ const st = {
     actorRol: '',
     calendarDays: [],
     events: []
+  },
+  cursosRev: {
+    semestre: '',
+    filter: 'all',
+    rows: [],
+    semestres: []
   }
 };
 
@@ -318,7 +324,7 @@ async function enterAdminApp(adminUser) {
   Promise.allSettled([loadUsersAdmin(), loadHistoryCalendar(true), loadCargaAdmin()]);
 }
 
-const ALL_CONTENT_VIEWS = ['panorama', 'detalle', 'auditoria', 'matriz', 'silabos', 'usuarios', 'carga', 'historial'];
+const ALL_CONTENT_VIEWS = ['panorama', 'detalle', 'auditoria', 'matriz', 'silabos', 'usuarios', 'carga', 'historial', 'cursos_revision'];
 
 function applyActiveSubTabView() {
   let activeView = 'usuarios';
@@ -326,6 +332,7 @@ function applyActiveSubTabView() {
   else if (st.section === 'auditoria_drive') activeView = st.subTabs.auditoria_drive;
   else if (st.section === 'gestion_drive') activeView = 'carga';
   else if (st.section === 'historial') activeView = 'historial';
+  else if (st.section === 'cursos_revision') activeView = 'cursos_revision';
 
   if (activeView === 'matriz') st.matrixViewMode = 'stages';
   else if (activeView === 'matriz_detallada') st.matrixViewMode = 'matrix';
@@ -364,6 +371,7 @@ window.switchSection = (section) => {
     auditoria_drive: ['Evidencias y Control de Sílabos', 'Matriz de 45 carpetas en Drive y verificación de sílabos'],
     usuarios: ['Usuarios y Docentes', 'Cuentas, datos institucionales, contraseñas y vista docente'],
     gestion_drive: ['Carga Académica', 'Paso 1: Semestre · Paso 2: Asignar o Importar · Paso 3: Generar Drive'],
+    cursos_revision: ['Cursos y Control de Revisión', 'Define por semestre qué cursos y secciones corresponden a revisión de portafolio'],
     historial: ['Calendario e Historial de Cambios', 'Registro cronológico de actualizaciones de administradores y docentes']
   };
   const [t, sub] = titles[section] || ['Panel Admin', ''];
@@ -375,6 +383,7 @@ window.switchSection = (section) => {
   if (section === 'auditoria_drive') loadDetailedAuditData(false);
   if (section === 'usuarios') loadUsersAdmin();
   if (section === 'gestion_drive') loadCargaAdmin();
+  if (section === 'cursos_revision') loadCursosRevisionAdmin();
   if (section === 'historial') loadHistoryCalendar(false);
   toggleMobileSidebar(false);
 };
@@ -1277,6 +1286,11 @@ window.loadCargaAdmin = async () => {
 
   const navCarga = document.getElementById('navCargaBadge');
   if (navCarga) navCarga.textContent = res.carga.length;
+  const navRev = document.getElementById('navCursosRevBadge');
+  if (navRev) {
+    const enRev = res.carga.filter((x) => x.requiere_revision !== false).length;
+    navRev.textContent = enRev === res.carga.length ? String(enRev) : `${enRev}/${res.carga.length}`;
+  }
 
   const missingFolders = res.carga.filter((x) => !res.folderMap?.[x.id_unico]).length;
   const step3Sum = document.getElementById('cargaStep3Summary');
@@ -3371,6 +3385,278 @@ window.exportHistoryCsv = () => {
   a.href = URL.createObjectURL(blob);
   a.download = `historial_cambios_${st.history.selectedDate || st.history.month || 'epis'}.csv`;
   a.click();
+};
+
+// ---- Módulo: Cursos y Control de Revisión por Semestre ----
+window.setCursosRevFilter = (mode) => {
+  st.cursosRev.filter = mode || 'all';
+  document.querySelectorAll('.revfilter-btn').forEach((btn) => {
+    const act = btn.dataset.revfilter === st.cursosRev.filter;
+    btn.className = act
+      ? 'revfilter-btn px-3 py-1 rounded-lg bg-white text-slate-900 shadow-xs text-xs font-semibold'
+      : 'revfilter-btn px-3 py-1 rounded-lg text-slate-600 hover:text-slate-900 text-xs font-semibold';
+  });
+  renderCursosRevisionView();
+};
+
+window.loadCursosRevisionAdmin = async (explicitSem = null) => {
+  const semSel = document.getElementById('cursosRevSemestreSelect');
+  const targetSem = explicitSem || semSel?.value || semesterSel.value || st.defaultSemestre || '2026-2';
+  const listEl = document.getElementById('cursosRevList');
+  if (listEl) {
+    listEl.innerHTML = '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs text-slate-400">Cargando cursos del semestre...</div>';
+  }
+  setTopLoading(true);
+  try {
+    const res = await fetch(`/api/admin/carga?semestre=${encodeURIComponent(targetSem)}`).then((r) => r.json());
+    if (!res.success) throw new Error(res.message || 'No se pudo cargar los cursos.');
+    st.cursosRev.semestre = targetSem;
+    st.cursosRev.semestres = res.semestres || [];
+    st.cursosRev.rows = res.carga || [];
+
+    if (semSel && res.semestres?.length) {
+      const defSem = res.defaultSemestre || st.defaultSemestre || '2026-2';
+      semSel.innerHTML = res.semestres
+        .map((s) => `<option value="${esc(s.codigo)}">Semestre ${esc(s.codigo)}${s.codigo === defSem ? ' ★' : ''}</option>`)
+        .join('');
+      semSel.value = res.semestres.some((s) => s.codigo === targetSem) ? targetSem : res.semestres[0].codigo;
+    }
+
+    const cicloSel = document.getElementById('cursosRevCicloSelect');
+    if (cicloSel) {
+      const prevCiclo = cicloSel.value;
+      const ciclos = [...new Set(st.cursosRev.rows.map((r) => r.ciclo).filter(Boolean))].sort((a, b) => compareValues(a, b, 'asc'));
+      cicloSel.innerHTML = `<option value="">Todos los ciclos</option>` + ciclos.map((c) => `<option value="${esc(c)}">Ciclo ${esc(c)}</option>`).join('');
+      if (ciclos.includes(prevCiclo)) cicloSel.value = prevCiclo;
+    }
+
+    const navRev = document.getElementById('navCursosRevBadge');
+    if (navRev) {
+      const enRev = st.cursosRev.rows.filter((x) => x.requiere_revision !== false).length;
+      navRev.textContent = enRev === st.cursosRev.rows.length ? String(enRev) : `${enRev}/${st.cursosRev.rows.length}`;
+    }
+
+    renderCursosRevisionView();
+  } catch (err) {
+    if (listEl) listEl.innerHTML = `<div class="bg-white rounded-2xl border border-rose-200 p-8 text-center text-xs text-rose-600">${esc(err.message)}</div>`;
+  } finally {
+    setTopLoading(false);
+  }
+};
+
+window.renderCursosRevisionView = () => {
+  const rows = st.cursosRev.rows || [];
+  const kpiEl = document.getElementById('cursosRevKpis');
+  const listEl = document.getElementById('cursosRevList');
+  if (!listEl) return;
+
+  const totalSec = rows.length;
+  const activeSec = rows.filter((r) => r.requiere_revision !== false).length;
+  const exemptSec = totalSec - activeSec;
+  const uniqueCourses = new Set(rows.map((r) => r.codigo_curso)).size;
+
+  if (kpiEl) {
+    kpiEl.innerHTML = `
+      <div class="bg-white rounded-2xl border border-slate-200/80 p-4 flex items-center justify-between gap-3">
+        <div>
+          <div class="text-[11px] font-medium text-slate-500">Cursos en ${esc(st.cursosRev.semestre || '')}</div>
+          <div class="text-xl font-bold text-slate-900 mt-0.5 tabular-nums">${uniqueCourses} <span class="text-xs font-medium text-slate-400">(${totalSec} sec.)</span></div>
+        </div>
+        <span class="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 text-[11px] font-semibold">Total</span>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200/80 p-4 flex items-center justify-between gap-3">
+        <div>
+          <div class="text-[11px] font-medium text-slate-500">Corresponden a revisión</div>
+          <div class="text-xl font-bold text-emerald-700 mt-0.5 tabular-nums">${activeSec} <span class="text-xs font-medium text-slate-400">secciones</span></div>
+        </div>
+        <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[11px] font-semibold">✅ Activos</span>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200/80 p-4 flex items-center justify-between gap-3">
+        <div>
+          <div class="text-[11px] font-medium text-slate-500">No corresponden (bloqueados)</div>
+          <div class="text-xl font-bold ${exemptSec > 0 ? 'text-rose-600' : 'text-slate-700'} mt-0.5 tabular-nums">${exemptSec} <span class="text-xs font-medium text-slate-400">secciones</span></div>
+        </div>
+        <span class="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-semibold">⛔ Exonerados</span>
+      </div>`;
+  }
+
+  const q = (document.getElementById('cursosRevSearch')?.value || '').trim().toLowerCase();
+  const cicloFilter = document.getElementById('cursosRevCicloSelect')?.value || '';
+  const mode = st.cursosRev.filter || 'all';
+
+  const byCourse = new Map();
+  rows.forEach((r) => {
+    const key = r.codigo_curso;
+    if (!byCourse.has(key)) {
+      byCourse.set(key, {
+        codigo: r.codigo_curso,
+        nombre: r.nombre_curso,
+        ciclo: r.ciclo || '-',
+        area: r.area_academica || 'EPIS',
+        horas: r.horas || 0,
+        creditos: r.creditos || 0,
+        sections: []
+      });
+    }
+    byCourse.get(key).sections.push(r);
+  });
+
+  const groups = [...byCourse.values()].filter((g) => {
+    if (cicloFilter && g.ciclo !== cicloFilter) return false;
+    const anyActive = g.sections.some((s) => s.requiere_revision !== false);
+    const anyExempt = g.sections.some((s) => s.requiere_revision === false);
+    if (mode === 'active' && !anyActive) return false;
+    if (mode === 'exempt' && !anyExempt) return false;
+    if (q) {
+      const hay = `${g.codigo} ${g.nombre} ${g.ciclo} ${g.area} ${g.sections.map((s) => `${s.seccion} ${s.docente_nombre}`).join(' ')}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  if (!groups.length) {
+    listEl.innerHTML = '<div class="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs text-slate-500">No hay cursos que coincidan con el filtro actual en este semestre.</div>';
+    return;
+  }
+
+  listEl.innerHTML = groups
+    .map((g) => {
+      const allActive = g.sections.every((s) => s.requiere_revision !== false);
+      const allExempt = g.sections.every((s) => s.requiere_revision === false);
+      const firstMotivo = g.sections.find((s) => s.motivo_no_revision)?.motivo_no_revision || '';
+      const safeCod = esc(g.codigo).replace(/'/g, "\\'");
+      const safeNom = esc(g.nombre).replace(/'/g, "\\'");
+      const safeSem = esc(st.cursosRev.semestre).replace(/'/g, "\\'");
+
+      const statusPill = allActive
+        ? '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">✅ En revisión</span>'
+        : allExempt
+        ? '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-50 text-rose-700 border border-rose-200">⛔ No corresponde</span>'
+        : '<span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">◐ Parcial por sección</span>';
+
+      const secHtml = g.sections
+        .map((s) => {
+          const isRev = s.requiere_revision !== false;
+          const safeId = esc(s.id_unico).replace(/'/g, "\\'");
+          const safeMot = esc(s.motivo_no_revision || '').replace(/'/g, "\\'");
+          return `
+            <div class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl border ${
+              isRev ? 'bg-slate-50/70 border-slate-200/80' : 'bg-rose-50/40 border-rose-200/80'
+            }">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="px-2 py-0.5 rounded-md text-[11px] font-bold ${isRev ? 'bg-white text-slate-700 border border-slate-200' : 'bg-rose-100 text-rose-700'}">Sec. ${esc(s.seccion)}</span>
+                <span class="text-xs font-medium text-slate-700 truncate">${esc(s.docente_nombre)}</span>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                ${
+                  !isRev
+                    ? `<button type="button" onclick="editCourseNoRevisionMsg('${safeSem}','${safeId}','','${safeNom} (Sec. ${esc(s.seccion)})','${safeMot}')" class="px-2 py-1 rounded-lg bg-white hover:bg-rose-50 border border-rose-200 text-[11px] font-semibold text-rose-700" title="Editar mensaje al docente">💬 Mensaje</button>`
+                    : ''
+                }
+                <button type="button" onclick="toggleCourseRevision({semestre:'${safeSem}',idUnico:'${safeId}',requiereRevision:${isRev ? 'false' : 'true'}})" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                  isRev
+                    ? 'bg-emerald-50 hover:bg-rose-50 text-emerald-700 hover:text-rose-700 border-emerald-200 hover:border-rose-200'
+                    : 'bg-rose-100 hover:bg-emerald-50 text-rose-700 hover:text-emerald-700 border-rose-300 hover:border-emerald-200'
+                }">
+                  <span>${isRev ? '✓ En revisión' : '⛔ No corresponde'}</span>
+                </button>
+              </div>
+            </div>`;
+        })
+        .join('');
+
+      return `
+        <div class="bg-white rounded-2xl border ${allExempt ? 'border-rose-200/90 bg-rose-50/15' : 'border-slate-200/80'} p-4 space-y-3 shadow-2xs">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="px-2 py-0.5 rounded-md bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-bold tabular-nums">${esc(g.codigo)}</span>
+                <h3 class="text-sm font-bold text-slate-900">${esc(g.nombre)}</h3>
+                ${statusPill}
+              </div>
+              <p class="text-[11px] text-slate-500 mt-1">Ciclo ${esc(g.ciclo)} · ${esc(g.area)} · ${g.horas}h · ${g.creditos} cr. · ${g.sections.length} sección(es)</p>
+              ${
+                !allActive && firstMotivo
+                  ? `<div class="mt-1.5 text-[11px] text-rose-700 bg-rose-50 border border-rose-200/80 rounded-lg px-2.5 py-1 inline-block">💬 Aviso al docente: ${esc(firstMotivo)}</div>`
+                  : ''
+              }
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+              ${
+                !allActive
+                  ? `<button type="button" onclick="editCourseNoRevisionMsg('${safeSem}','','${safeCod}','${safeNom}','${esc(firstMotivo).replace(/'/g, "\\'")}')" class="px-2.5 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[11px] font-semibold text-slate-700">💬 Editar aviso</button>`
+                  : ''
+              }
+              <button type="button" onclick="toggleCourseRevision({semestre:'${safeSem}',codigoCurso:'${safeCod}',requiereRevision:${allActive ? 'false' : 'true'}})" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
+                allActive
+                  ? 'bg-slate-100 hover:bg-rose-600 text-slate-700 hover:text-white border-slate-200 hover:border-rose-600'
+                  : 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600'
+              }">
+                ${allActive ? 'Marcar No corresponde' : 'Habilitar revisión'}
+              </button>
+            </div>
+          </div>
+          <div class="grid md:grid-cols-2 gap-2 pt-1">${secHtml}</div>
+        </div>`;
+    })
+    .join('');
+};
+
+window.toggleCourseRevision = async ({ semestre, idUnico = '', codigoCurso = '', requiereRevision = true, motivoNoRevision = null }) => {
+  setTopLoading(true);
+  try {
+    const res = await fetch('/api/admin/carga/revision', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ semestre, idUnico, codigoCurso, requiereRevision, motivoNoRevision })
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) throw new Error(json.message || 'No se pudo actualizar el estado de revisión.');
+
+    const updatedMap = new Map((json.rows || []).map((r) => [r.id_unico, r]));
+    st.cursosRev.rows = st.cursosRev.rows.map((r) => (updatedMap.has(r.id_unico) ? { ...r, ...updatedMap.get(r.id_unico) } : r));
+    if (st.cargaData?.carga) {
+      st.cargaData.carga = st.cargaData.carga.map((r) => (updatedMap.has(r.id_unico) ? { ...r, ...updatedMap.get(r.id_unico) } : r));
+    }
+
+    const navRev = document.getElementById('navCursosRevBadge');
+    if (navRev) {
+      const enRev = st.cursosRev.rows.filter((x) => x.requiere_revision !== false).length;
+      navRev.textContent = enRev === st.cursosRev.rows.length ? String(enRev) : `${enRev}/${st.cursosRev.rows.length}`;
+    }
+
+    renderCursosRevisionView();
+    if (semesterSel.value === semestre) {
+      st.auditRowsLoadedSem = null;
+      loadAllData();
+    }
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'Error al actualizar', text: err.message });
+  } finally {
+    setTopLoading(false);
+  }
+};
+
+window.editCourseNoRevisionMsg = async (semestre, idUnico, codigoCurso, title, currentMsg = '') => {
+  const { isConfirmed, value } = await Swal.fire({
+    title: 'Aviso para el docente',
+    html: `<div class="text-xs text-slate-600 mb-2 text-left">Mensaje que verá el docente al intentar abrir <strong>${esc(title)}</strong> en <strong>${esc(semestre)}</strong>:</div>`,
+    input: 'textarea',
+    inputValue: currentMsg || 'Este curso no corresponde a revisión de portafolio en este semestre según Dirección Académica EPIS.',
+    inputPlaceholder: 'Escribe el motivo o indicación para el docente...',
+    showCancelButton: true,
+    confirmButtonText: 'Guardar mensaje',
+    cancelButtonText: 'Cancelar',
+    confirmButtonColor: '#1D4ED8'
+  });
+  if (!isConfirmed) return;
+  await window.toggleCourseRevision({
+    semestre,
+    idUnico,
+    codigoCurso,
+    requiereRevision: false,
+    motivoNoRevision: String(value || '').trim()
+  });
 };
 
 initAdminDrawerResize();

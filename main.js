@@ -1000,12 +1000,36 @@ async function loadTeacherWorkspace(teacherName) {
   if (state.selectedReportType === 'myReport') renderTeacherReportView();
 }
 
+function isCourseReviewable(c) {
+  return Boolean(c && c.requiere_revision !== false);
+}
+
+function showNoRevisionNotice(course) {
+  const motivo = String(course?.motivo_no_revision || '').trim() ||
+    'Dirección Académica EPIS indicó que esta asignatura no corresponde a revisión de portafolio en este semestre. No requiere subir evidencias ni llenar informes.';
+  Swal.fire({
+    icon: 'info',
+    title: 'Curso no sujeto a revisión',
+    html: `
+      <div class="text-center space-y-2.5 pt-1">
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold">
+          ⛔ No corresponde · ${escapeHtml(state.semester)}
+        </div>
+        <div class="text-xs font-bold text-slate-800">${escapeHtml(course?.codigo_curso || '')} · ${escapeHtml(course?.nombre_curso || '')} (Sec. ${escapeHtml(course?.seccion || '')})</div>
+        <p class="text-xs text-slate-600 leading-relaxed bg-slate-50 border border-slate-200/80 rounded-xl px-3.5 py-2.5">${escapeHtml(motivo)}</p>
+      </div>`,
+    confirmButtonText: 'Entendido',
+    confirmButtonColor: '#1D4ED8'
+  });
+}
+
 function updateTeacherStats() {
+  const reviewable = state.courses.filter(isCourseReviewable);
   let done = 0;
   let pending = 0;
   let none = 0;
   const activeType = state.selectedReportType === 'myReport' ? 'all' : state.selectedReportType;
-  state.courses.forEach((c) => {
+  reviewable.forEach((c) => {
     const st = activeType === 'all' ? getCourseOverallStatus(c) : getCourseReportStatus(c, activeType).status;
     if (st === 'Completado') done++;
     else if (st === 'Pendiente') pending++;
@@ -1016,9 +1040,9 @@ function updateTeacherStats() {
   document.getElementById('statNewCount').textContent = none;
 
   const mods = ['docPortfolio', 'entryTest', 'portfolio_I', 'portfolio_II', 'portfolio_III', 'finalReport'];
-  const totalDeliv = state.courses.length * mods.length;
+  const totalDeliv = reviewable.length * mods.length;
   let doneDeliv = 0;
-  state.courses.forEach((c) => {
+  reviewable.forEach((c) => {
     mods.forEach((m) => {
       if (getCourseReportStatus(c, m).status === 'Completado') doneDeliv++;
     });
@@ -1033,7 +1057,7 @@ function updateTeacherStats() {
   const elBar = document.getElementById('heroProgressBar');
 
   if (elSem) elSem.textContent = state.semester;
-  if (elCourses) elCourses.textContent = state.courses.length;
+  if (elCourses) elCourses.textContent = reviewable.length;
   if (elDoneD) elDoneD.textContent = doneDeliv;
   if (elPendD) elPendD.textContent = Math.max(0, totalDeliv - doneDeliv);
   if (elBadge) elBadge.textContent = `${pct}%`;
@@ -1046,8 +1070,9 @@ function updateTeacherStats() {
 }
 
 function countCompletedForModule(modId) {
-  if (!state.courses.length) return 0;
-  return state.courses.filter((c) => {
+  const reviewable = state.courses.filter(isCourseReviewable);
+  if (!reviewable.length) return 0;
+  return reviewable.filter((c) => {
     const st = modId === 'all' ? getCourseOverallStatus(c) : getCourseReportStatus(c, modId).status;
     return st === 'Completado';
   }).length;
@@ -1057,7 +1082,7 @@ function renderReportTypeControls() {
   const docSlot = document.getElementById('docDriveSidebarSlot');
   const sidebar = document.getElementById('reportTypeSidebarList');
   const repSlot = document.getElementById('teacherReportSidebarSlot');
-  const totalCourses = state.courses.length;
+  const totalCourses = state.courses.filter(isCourseReviewable).length;
 
   const docMeta = REPORT_TYPES.find((r) => r.id === 'docPortfolio');
   if (docSlot && docMeta) {
@@ -1224,7 +1249,11 @@ const COURSE_BANNERS = [
 function renderCourses() {
   const container = document.getElementById('courses-results');
   const filtered = state.courses.filter((c) => {
-    const st = state.selectedReportType === 'all' ? getCourseOverallStatus(c) : getCourseReportStatus(c, state.selectedReportType).status;
+    const st = !isCourseReviewable(c)
+      ? 'No corresponde'
+      : state.selectedReportType === 'all'
+      ? getCourseOverallStatus(c)
+      : getCourseReportStatus(c, state.selectedReportType).status;
     if (state.statusFilter !== 'all' && st !== state.statusFilter) return false;
     if (state.courseQuery) {
       const hay = `${c.codigo_curso} ${c.nombre_curso} ${c.ciclo} ${c.area_academica}`.toLowerCase();
@@ -1251,10 +1280,39 @@ function renderCourses() {
 
   container.innerHTML = filtered
     .map((course, idx) => {
+      const reviewable = isCourseReviewable(course);
       const banner = COURSE_BANNERS[idx % COURSE_BANNERS.length];
       const isAll = state.selectedReportType === 'all';
       const stDisplay = isAll ? getCourseOverallStatus(course) : getCourseReportStatus(course, state.selectedReportType).status;
       const singleInfo = isAll ? null : getCourseReportStatus(course, state.selectedReportType);
+
+      if (!reviewable) {
+        const motivoShort = String(course.motivo_no_revision || 'No corresponde a revisión de portafolio en este semestre.').trim();
+        return `
+          <article onclick="openCourseHubModal('${escapeHtml(course.id_unico)}')" class="cursor-pointer bg-slate-50/70 rounded-2xl border border-slate-200/90 overflow-hidden flex flex-col justify-between opacity-90 hover:border-slate-300 transition-all">
+            <div class="bg-slate-100/90 border-b border-slate-200/80 p-5 min-h-[120px] flex flex-col justify-between gap-3">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="px-2 py-0.5 rounded-md text-[11px] font-bold tabular-nums bg-white text-slate-600 border border-slate-200">${escapeHtml(course.codigo_curso)}</span>
+                  <span class="px-2 py-0.5 rounded-md bg-white/80 text-slate-600 text-[11px] font-semibold">Sec. ${escapeHtml(course.seccion)}</span>
+                  <span class="text-[11px] text-slate-400 font-medium">Ciclo ${escapeHtml(course.ciclo || '-')}</span>
+                </div>
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold whitespace-nowrap bg-slate-200/80 text-slate-700 border border-slate-300/80">⛔ No corresponde</span>
+              </div>
+              <div>
+                <h3 class="text-[15px] font-bold text-slate-700 leading-snug">${escapeHtml(course.nombre_curso)}</h3>
+                <p class="text-[11px] text-slate-500 mt-1">${escapeHtml(course.area_academica || 'EPIS')} · ${course.horas || 0}h · ${course.creditos || 0} cr.</p>
+              </div>
+            </div>
+            <div class="p-5 bg-white/80 space-y-2.5">
+              <p class="text-xs text-slate-500 line-clamp-2">${escapeHtml(motivoShort)}</p>
+              <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+                <span class="text-slate-400 font-medium">Ingreso deshabilitado</span>
+                <span class="font-semibold text-slate-600">Ver aviso →</span>
+              </div>
+            </div>
+          </article>`;
+      }
 
       const cardClick = isAll
         ? `openCourseHubModal('${escapeHtml(course.id_unico)}')`
@@ -1434,6 +1492,10 @@ window.openCourseHubModal = (idUnico) => {
   hideSegmentQuickMenu();
   const course = state.courses.find((c) => c.id_unico === idUnico);
   if (!course) return;
+  if (!isCourseReviewable(course)) {
+    showNoRevisionNotice(course);
+    return;
+  }
   document.getElementById('courseHubCode').textContent = `${course.codigo_curso} · Sec. ${course.seccion} · Ciclo ${course.ciclo || '-'}`;
   document.getElementById('courseHubTitle').textContent = course.nombre_curso;
 
@@ -1494,12 +1556,13 @@ function buildTeacherComplianceHtml(includeKpis = true) {
     { type: 'finalReport', label: '5. Final', short: '5. Final', hex: '#10B981' }
   ];
 
-  const totalDeliverables = state.courses.length * mods.length;
+  const reviewable = state.courses.filter(isCourseReviewable);
+  const totalDeliverables = reviewable.length * mods.length;
   let doneCount = 0;
   let pendingCount = 0;
-  const modStats = mods.map((m) => ({ ...m, done: 0, total: state.courses.length }));
+  const modStats = mods.map((m) => ({ ...m, done: 0, total: reviewable.length }));
 
-  state.courses.forEach((c) => {
+  reviewable.forEach((c) => {
     mods.forEach((m, idx) => {
       const st = getCourseReportStatus(c, m.type).status;
       if (st === 'Completado') {
@@ -1648,8 +1711,20 @@ function buildTeacherComplianceHtml(includeKpis = true) {
           </thead>
           <tbody class="divide-y divide-slate-100">
             ${state.courses
-              .map(
-                (c) => `
+              .map((c) => {
+                if (!isCourseReviewable(c)) {
+                  return `
+                    <tr class="bg-slate-50/60">
+                      <td class="py-3 pl-5 pr-3">
+                        <div class="font-bold text-slate-600">${escapeHtml(c.codigo_curso)} · ${escapeHtml(c.nombre_curso)}</div>
+                        <div class="text-[11px] text-slate-400">Sec. ${escapeHtml(c.seccion)} · Ciclo ${escapeHtml(c.ciclo || '-')}</div>
+                      </td>
+                      <td colspan="${mods.length}" class="py-3 px-3 text-center">
+                        <button type="button" onclick="openCourseHubModal('${escapeHtml(c.id_unico)}')" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 text-[11px] font-semibold">⛔ No corresponde a revisión en ${escapeHtml(state.semester)} · Ver aviso</button>
+                      </td>
+                    </tr>`;
+                }
+                return `
                 <tr class="hover:bg-slate-50/70">
                   <td class="py-3 pl-5 pr-3">
                     <div class="font-bold text-slate-800">${escapeHtml(c.codigo_curso)} · ${escapeHtml(c.nombre_curso)}</div>
@@ -1658,8 +1733,8 @@ function buildTeacherComplianceHtml(includeKpis = true) {
                   ${mods
                     .map((m) => `<td class="py-3 px-2.5 text-center">${badgeCell(c.id_unico, m.type, getCourseReportStatus(c, m.type).status)}</td>`)
                     .join('')}
-                </tr>`
-              )
+                </tr>`;
+              })
               .join('')}
           </tbody>
         </table>
@@ -1693,6 +1768,10 @@ window.exportTeacherReportCsv = () => {
 window.openCourseAction = (idUnico, reportType) => {
   const course = state.courses.find((c) => c.id_unico === idUnico);
   if (!course) return;
+  if (!isCourseReviewable(course)) {
+    showNoRevisionNotice(course);
+    return;
+  }
   state.currentCourse = course;
   if (reportType === 'entryTest') {
     openReportModal(state.entryReports[idUnico] || null);

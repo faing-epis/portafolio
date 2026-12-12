@@ -171,6 +171,21 @@ function requireTeacherSession(req, expectedTeacher) {
   return session;
 }
 
+function checkCourseRevisionAllowed(idUnico) {
+  if (!idUnico) return { allowed: true };
+  try {
+    const arr = supaFetch("/carga_academica?select=id_unico,codigo_curso,nombre_curso,seccion,requiere_revision,motivo_no_revision&id_unico=eq." + encodeURIComponent(idUnico) + "&limit=1");
+    const row = arr && arr[0];
+    if (row && row.requiere_revision === false) {
+      return {
+        allowed: false,
+        message: row.motivo_no_revision || ("El curso " + row.codigo_curso + " (Sec. " + row.seccion + ") no corresponde a revisión de portafolio en este semestre.")
+      };
+    }
+  } catch (e) {}
+  return { allowed: true };
+}
+
 function requireAdminSession(req) {
   const session = verifySession(req.token);
   if (!session || session.rol !== "admin") return null;
@@ -705,6 +720,10 @@ function handleFrontendRoute(req) {
         return apiResp(401, { success: false, message: "Debe verificar su contraseña antes de guardar." });
       }
       const baseId = data.semestre + "-" + (data.course.codigo_curso || data.course.codigo) + "-" + data.course.seccion;
+      const revCheck = checkCourseRevisionAllowed(baseId);
+      if (!revCheck.allowed) {
+        return apiResp(403, { success: false, message: revCheck.message });
+      }
 
       if (reportType === "entryTest") {
         const matriculados = Number(data.matriculados) || 0;
@@ -919,6 +938,10 @@ function handleFrontendRoute(req) {
 
       const cfg = getRuntimeConfig();
       const idUnico = semestre + "-" + (course.codigo_curso || course.codigo) + "-" + course.seccion;
+      const revCheckDoc = checkCourseRevisionAllowed(idUnico);
+      if (!revCheckDoc.allowed) {
+        return apiResp(403, { success: false, message: revCheckDoc.message });
+      }
       const existingArr = supaFetch("/informe_documentacion_portafolio?id_unico=eq." + encodeURIComponent(idUnico) + "&limit=1");
       let existing = existingArr[0] || null;
 
@@ -1508,6 +1531,47 @@ function handleFrontendRoute(req) {
           resumen: "Asignó carga " + curso.codigo + "-" + sec + " (" + curso.nombre + ") → " + doc.nombre_completo
         });
         return apiResp(200, { success: true, assignment: saved[0] });
+      }
+
+      if (method === "POST" && route === "/api/admin/carga/revision") {
+        const semestre = String(b.semestre || "").trim();
+        const idUnico = String(b.idUnico || "").trim();
+        const codigoCurso = String(b.codigoCurso || "").trim();
+        const requiereRevision = b.requiereRevision !== false;
+        const motivo = requiereRevision ? null : (String(b.motivoNoRevision || "").trim() || null);
+
+        if (!idUnico && (!semestre || !codigoCurso)) {
+          return apiResp(400, { success: false, message: "Indica idUnico o semestre + codigoCurso." });
+        }
+
+        const filter = idUnico
+          ? "id_unico=eq." + encodeURIComponent(idUnico)
+          : "semestre=eq." + encodeURIComponent(semestre) + "&codigo_curso=eq." + encodeURIComponent(codigoCurso);
+
+        const updated = supaFetch("/carga_academica?" + filter, {
+          method: "PATCH",
+          headers: { Prefer: "return=representation" },
+          body: { requiere_revision: requiereRevision, motivo_no_revision: motivo }
+        });
+
+        const targetLabel = idUnico || (codigoCurso + " (" + semestre + ", " + (updated ? updated.length : 0) + " sec.)");
+        logHistorial({
+          actorUsuario: adminSession.usuario,
+          actorNombre: adminSession.nombre_completo,
+          actorRol: "admin",
+          categoria: "curso",
+          accion: requiereRevision ? "curso_habilitado_revision" : "curso_exonerado_revision",
+          entidadTipo: "carga_academica",
+          entidadId: idUnico || (semestre + "-" + codigoCurso),
+          semestre: semestre || (updated && updated[0] ? updated[0].semestre : ""),
+          resumen: (requiereRevision ? "Marcó EN REVISIÓN: " : "Marcó NO CORRESPONDE a revisión: ") + targetLabel + (motivo ? " · " + motivo : "")
+        });
+
+        return apiResp(200, {
+          success: true,
+          updatedCount: updated ? updated.length : 0,
+          rows: updated || []
+        });
       }
 
       if (method === "POST" && route === "/api/admin/carga/clone") {
