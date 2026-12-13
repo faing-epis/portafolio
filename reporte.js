@@ -3459,7 +3459,7 @@ window.openOfficialPdfReport = () => {
     .join('');
 
   const html = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8" />
-    <title>Reporte Oficial EPIS · ${esc(sem)} · ${esc(repLabel)}</title>
+    <title>Informe de Cumplimiento EPIS · ${esc(sem)} · ${esc(repLabel)}</title>
     <style>
       @page { size: A4; margin: 16mm 14mm; }
       body { font-family: 'Segoe UI', Arial, sans-serif; color: #1e293b; margin: 0; font-size: 11px; line-height: 1.4; }
@@ -3482,7 +3482,7 @@ window.openOfficialPdfReport = () => {
     <div class="header">
       <div>
         <div class="inst">Universidad Privada de Tacna · FAING · Escuela Profesional de Ingeniería de Sistemas</div>
-        <h1>Reporte Oficial de Cumplimiento ICACIT</h1>
+        <h1>Informe de Cumplimiento de Portafolio</h1>
         <div style="font-size:11px;color:#334155;">Entregable consultado: <strong>${esc(repLabel)}</strong> · Periodo: <strong>${esc(sem)}</strong></div>
       </div>
       <div class="meta">
