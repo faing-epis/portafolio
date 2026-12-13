@@ -666,6 +666,7 @@ function renderTeacherGroups(rows) {
                 <div class="w-8 h-8 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 font-bold text-[11px] flex items-center justify-center shrink-0">${initials(doc)}</div>
                 <div class="min-w-0"><div class="font-semibold text-slate-800 truncate">${esc(doc)}</div><div class="text-[11px] text-slate-400">${list.length} cursos</div></div>
               </div>
+              <button type="button" onclick="event.stopPropagation();openTeacherHistoryReport('${esc(doc).replace(/'/g, "\\'")}')" title="Ver cursos y porcentajes de todos los semestres" class="shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 text-[11px] font-semibold cursor-pointer"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-6m4 6V7m4 10v-3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>Reporte</button>
               <a href="index.html?docente=${encodeURIComponent(doc)}&semestre=${encodeURIComponent(semesterSel.value)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Abrir el portal viendo como este docente" class="shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 text-[11px] font-semibold"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/><circle cx="12" cy="12" r="3"/></svg>Ver como</a>
             </div>
           </td>
@@ -797,6 +798,7 @@ window.renderUsersTable = () => {
         </td>
         <td class="py-3 pl-3 pr-5 text-right whitespace-nowrap text-xs">
           <div class="inline-flex items-center gap-1.5">
+            ${u.rol !== 'admin' ? `<button onclick="openTeacherHistoryReport('${esc(u.nombre_completo).replace(/'/g, "\\'")}')" type="button" title="Ver cursos y porcentajes por semestre" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200/80 hover:bg-emerald-100 font-semibold cursor-pointer"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-6m4 6V7m4 10v-3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>Reporte</button>` : ''}
             ${u.rol !== 'admin' ? `<a href="index.html?docente=${encodeURIComponent(u.nombre_completo)}&semestre=${encodeURIComponent(semesterSel.value)}" target="_blank" rel="noopener" title="Abrir el portal viendo como este docente" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-semibold"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/><circle cx="12" cy="12" r="3"/></svg>Ver como</a>` : ''}
             ${u.activo ? `<button onclick="sendUserResetLink('${u.id}')" type="button" title="Generar y enviar enlace de restablecimiento" class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 hover:bg-amber-100 font-semibold">Restablecer</button>` : ''}
             <button onclick="openUserModal('${u.id}')" type="button" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-semibold">Editar</button>
@@ -4031,6 +4033,408 @@ window.openSyncDriveSemesterModal = async () => {
   } finally {
     setTopLoading(false);
   }
+};
+
+// ---- REPORTE MULTI-SEMESTRE POR DOCENTE ----
+let teacherReportState = { teacherName: '', details: null, semesters: [], activeSem: 'ALL' };
+
+function buildTeacherSemestersReport(raw) {
+  const courses = raw.courses || [];
+  const entryMap = raw.existingEntryReports || {};
+  const portMap = raw.existingPortfolioReports || {};
+  const docMap = raw.existingDocPortfolioReports || {};
+  const finalMap = raw.existingFinalReports || {};
+
+  const bySem = {};
+  courses.forEach((c) => {
+    const sem = c.semestre || 'Sin semestre';
+    if (!bySem[sem]) bySem[sem] = [];
+    const id = c.id_unico;
+    const isRev = c.requiere_revision !== false;
+
+    const getCell = (rec, urlField = 'drive_file_url') => {
+      if (!rec) return { status: 'Sin Registro', url: '' };
+      const stVal = rec.estado_informe === 'Completado' ? 'Completado' : 'Pendiente';
+      const u = String(rec[urlField] || '');
+      return { status: stVal, url: u && !u.includes('SIM_') ? u : '' };
+    };
+
+    const docRec = docMap[id];
+    const docCell = getCell(docRec, 'drive_course_folder_url');
+    let driveFoldersDone = 0;
+    if (docRec?.carpetas && typeof docRec.carpetas === 'object') {
+      Object.values(docRec.carpetas).forEach((f) => {
+        if (Number(f?.count || 0) > 0 || f?.na) driveFoldersDone++;
+      });
+    }
+    docCell.foldersDone = driveFoldersDone;
+
+    const mods = {
+      entrada: getCell(entryMap[id]),
+      u1: getCell(portMap[`${id}-I`]),
+      u2: getCell(portMap[`${id}-II`]),
+      u3: getCell(portMap[`${id}-III`]),
+      drive: docCell,
+      final: getCell(finalMap[id])
+    };
+    const modList = [mods.entrada, mods.u1, mods.u2, mods.u3, mods.drive, mods.final];
+    const doneCount = modList.filter((m) => m.status === 'Completado').length;
+    const pendCount = modList.filter((m) => m.status === 'Pendiente').length;
+    const pct = Math.round((doneCount / 6) * 100);
+
+    bySem[sem].push({
+      id_unico: id,
+      codigo: c.codigo_curso,
+      curso: c.nombre_curso,
+      seccion: c.seccion,
+      ciclo: c.ciclo || '-',
+      requiere_revision: isRev,
+      mods,
+      doneCount,
+      pendCount,
+      pct
+    });
+  });
+
+  const semKeys = Object.keys(bySem).sort((a, b) => compareValues(a, b, 'desc'));
+  return semKeys.map((sem) => {
+    const list = bySem[sem];
+    const revList = list.filter((x) => x.requiere_revision);
+    const totalDeliverables = revList.length * 6;
+    const doneDeliverables = revList.reduce((acc, x) => acc + x.doneCount, 0);
+    const pct = totalDeliverables ? Math.round((doneDeliverables / totalDeliverables) * 100) : 0;
+    const modTotals = {
+      entrada: revList.filter((x) => x.mods.entrada.status === 'Completado').length,
+      u1: revList.filter((x) => x.mods.u1.status === 'Completado').length,
+      u2: revList.filter((x) => x.mods.u2.status === 'Completado').length,
+      u3: revList.filter((x) => x.mods.u3.status === 'Completado').length,
+      drive: revList.filter((x) => x.mods.drive.status === 'Completado').length,
+      final: revList.filter((x) => x.mods.final.status === 'Completado').length
+    };
+    return {
+      semestre: sem,
+      courses: list,
+      totalCourses: list.length,
+      reviewableCourses: revList.length,
+      totalDeliverables,
+      doneDeliverables,
+      pct,
+      modTotals
+    };
+  });
+}
+
+window.openTeacherHistoryReport = async (teacherName) => {
+  const cleanName = String(teacherName || '').trim();
+  if (!cleanName) return;
+
+  document.getElementById('drawerFilterRow').classList.add('hidden');
+  document.getElementById('drawerTitle').textContent = cleanName;
+  document.getElementById('drawerSubtitle').textContent = 'Reporte consolidado de cursos y cumplimiento por semestre';
+  document.getElementById('drawerBody').innerHTML = `
+    <div class="py-16 flex flex-col items-center justify-center gap-3 text-xs text-slate-500">
+      <div class="w-8 h-8 rounded-full border-2 border-blue-200 border-t-blue-600 animate-spin"></div>
+      <span>Cargando cursos y porcentajes por semestre...</span>
+    </div>`;
+  showAdminSlideDrawer();
+
+  setTopLoading(true);
+  try {
+    let rawData = null;
+    const res = await fetch(`/api/admin/teacher-report?teacher=${encodeURIComponent(cleanName)}`);
+    const json = await res.json();
+    if (res.ok && json.success && json.data) {
+      rawData = json.data;
+    } else if (res.status === 404 && String(json?.message || '').toLowerCase().includes('ruta')) {
+      // Fallback automático si Apps Script aún no tiene /api/admin/teacher-report: consulta /api/workspace por cada semestre
+      const semCodes = [...new Set(Array.from(semesterSel?.options || []).map((o) => o.value).filter(Boolean))];
+      if (!semCodes.length) semCodes.push(st.defaultSemestre || '2026-2');
+      const wsResponses = await Promise.all(
+        semCodes.map((sem) =>
+          fetch(`/api/workspace?semestre=${encodeURIComponent(sem)}&teacher=${encodeURIComponent(cleanName)}`)
+            .then((r) => r.json())
+            .catch(() => null)
+        )
+      );
+      rawData = {
+        details: st.users.find((u) => u.nombre_completo === cleanName) || { nombre_completo: cleanName },
+        courses: [],
+        existingEntryReports: {},
+        existingPortfolioReports: {},
+        existingDocPortfolioReports: {},
+        existingFinalReports: {}
+      };
+      wsResponses.forEach((w) => {
+        if (!w?.success || !w.data) return;
+        if (w.data.details) rawData.details = w.data.details;
+        rawData.courses.push(...(w.data.courses || []));
+        Object.assign(rawData.existingEntryReports, w.data.existingEntryReports || {});
+        Object.assign(rawData.existingPortfolioReports, w.data.existingPortfolioReports || {});
+        Object.assign(rawData.existingDocPortfolioReports, w.data.existingDocPortfolioReports || {});
+        Object.assign(rawData.existingFinalReports, w.data.existingFinalReports || {});
+      });
+    } else {
+      throw new Error(json?.message || 'No se pudo cargar el reporte del docente.');
+    }
+
+    const semesters = buildTeacherSemestersReport(rawData);
+    teacherReportState = {
+      teacherName: cleanName,
+      details: rawData.details || st.users.find((u) => u.nombre_completo === cleanName) || { nombre_completo: cleanName },
+      semesters,
+      activeSem: 'ALL'
+    };
+    renderTeacherHistoryReportDrawer();
+  } catch (err) {
+    document.getElementById('drawerBody').innerHTML = `<div class="p-6 text-center text-xs text-rose-600">${esc(err.message)}</div>`;
+  } finally {
+    setTopLoading(false);
+  }
+};
+
+window.setTeacherReportSemFilter = (sem) => {
+  teacherReportState.activeSem = sem || 'ALL';
+  renderTeacherHistoryReportDrawer();
+};
+
+function renderTeacherHistoryReportDrawer() {
+  const { teacherName, details, semesters, activeSem } = teacherReportState;
+  const totalSems = semesters.length;
+  const totalCoursesAll = semesters.reduce((a, s) => a + s.totalCourses, 0);
+  const totalDelivAll = semesters.reduce((a, s) => a + s.totalDeliverables, 0);
+  const doneDelivAll = semesters.reduce((a, s) => a + s.doneDeliverables, 0);
+  const avgPctAll = totalDelivAll ? Math.round((doneDelivAll / totalDelivAll) * 100) : 0;
+
+  const badgeCellHtml = (m, label) => {
+    if (m.status === 'Completado') {
+      if (m.url) {
+        return `<a href="${esc(m.url)}" target="_blank" rel="noopener" title="${esc(label)}: Completado (clic para abrir en Drive)" class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-[11px] transition-colors">✓</a>`;
+      }
+      return `<span title="${esc(label)}: Completado" class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[11px]">✓</span>`;
+    }
+    if (m.status === 'Pendiente') {
+      if (m.url) {
+        return `<a href="${esc(m.url)}" target="_blank" rel="noopener" title="${esc(label)}: Pendiente (clic para ver en Drive)" class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 font-bold text-[11px]">◔</a>`;
+      }
+      return `<span title="${esc(label)}: Pendiente" class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 font-bold text-[11px]">◔</span>`;
+    }
+    return `<span title="${esc(label)}: Sin Registro" class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-slate-50 text-slate-300 border border-slate-200/70 text-[11px]">—</span>`;
+  };
+
+  const visibleSemesters = activeSem === 'ALL' ? semesters : semesters.filter((s) => s.semestre === activeSem);
+
+  const headerHtml = `
+    <div class="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-blue-50/80 via-white to-emerald-50/50 p-4 space-y-3">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          ${avatarHtml(teacherName)}
+          <div class="min-w-0">
+            <div class="text-sm font-bold text-slate-900 leading-snug">${esc(teacherName)}</div>
+            <div class="text-[11px] text-slate-500 truncate">${esc(details?.grado_titulo || 'Docente EPIS')}${details?.correo_institucional ? ' · ' + esc(details.correo_institucional) : ''}</div>
+          </div>
+        </div>
+        <button type="button" onclick="printTeacherHistoryPdf()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold shadow-2xs transition-colors shrink-0 cursor-pointer">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6z"/></svg>
+          Informe PDF
+        </button>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2.5 text-center">
+        <div class="rounded-xl bg-white border border-slate-200/80 p-2.5">
+          <div class="text-[10px] font-semibold text-slate-400 uppercase">Semestres</div>
+          <div class="text-base font-bold text-slate-900 tabular-nums mt-0.5">${totalSems}</div>
+        </div>
+        <div class="rounded-xl bg-white border border-slate-200/80 p-2.5">
+          <div class="text-[10px] font-semibold text-slate-400 uppercase">Secciones</div>
+          <div class="text-base font-bold text-slate-900 tabular-nums mt-0.5">${totalCoursesAll}</div>
+        </div>
+        <div class="rounded-xl bg-white border border-slate-200/80 p-2.5">
+          <div class="text-[10px] font-semibold text-slate-400 uppercase">Avance Global</div>
+          <div class="text-base font-bold ${avgPctAll >= 80 ? 'text-emerald-700' : avgPctAll >= 40 ? 'text-blue-700' : 'text-amber-700'} tabular-nums mt-0.5">${avgPctAll}%</div>
+        </div>
+      </div>
+
+      ${
+        semesters.length
+          ? `<div class="flex flex-wrap items-center gap-1.5 pt-1">
+              <button type="button" onclick="setTeacherReportSemFilter('ALL')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
+                activeSem === 'ALL' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300'
+              }">Todos (${totalSems})</button>
+              ${semesters
+                .map(
+                  (s) => `<button type="button" onclick="setTeacherReportSemFilter('${esc(s.semestre)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors tabular-nums cursor-pointer ${
+                    activeSem === s.semestre ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
+                  }">${esc(s.semestre)} · ${s.pct}%</button>`
+                )
+                .join('')}
+            </div>`
+          : ''
+      }
+    </div>`;
+
+  const legendHtml = semesters.length
+    ? `<div class="flex flex-wrap items-center gap-3 px-1 text-[11px] text-slate-500">
+        <span class="inline-flex items-center gap-1"><span class="w-4 h-4 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center justify-center font-bold text-[10px]">✓</span> Completado (clic abre Drive)</span>
+        <span class="inline-flex items-center gap-1"><span class="w-4 h-4 rounded bg-amber-50 text-amber-700 border border-amber-200 inline-flex items-center justify-center font-bold text-[10px]">◔</span> Pendiente</span>
+        <span class="inline-flex items-center gap-1"><span class="w-4 h-4 rounded bg-slate-50 text-slate-400 border border-slate-200 inline-flex items-center justify-center text-[10px]">—</span> Sin Registro</span>
+      </div>`
+    : '';
+
+  const semCardsHtml = !visibleSemesters.length
+    ? `<div class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">Este docente no tiene cursos asignados en los semestres registrados.</div>`
+    : visibleSemesters
+        .map((s) => {
+          const barCls = s.pct >= 100 ? 'bg-emerald-500' : s.pct >= 50 ? 'bg-blue-600' : s.pct > 0 ? 'bg-amber-500' : 'bg-slate-300';
+          const pillItem = (lbl, done) =>
+            `<span class="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200/80 text-[10px] font-semibold text-slate-600 tabular-nums">${lbl}: <strong class="${done === s.reviewableCourses && s.reviewableCourses > 0 ? 'text-emerald-700' : 'text-slate-800'}">${done}/${s.reviewableCourses}</strong></span>`;
+
+          const courseRows = s.courses
+            .map((c) => {
+              const cBar = c.pct >= 100 ? 'bg-emerald-500' : c.pct >= 50 ? 'bg-blue-600' : c.pct > 0 ? 'bg-amber-500' : 'bg-slate-300';
+              return `
+                <tr class="${c.requiere_revision ? 'hover:bg-slate-50/70' : 'bg-rose-50/30'}">
+                  <td class="py-2.5 pl-3 pr-2">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200/70 text-[10px] font-bold tabular-nums">${esc(c.codigo)}</span>
+                      <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">Sec. ${esc(c.seccion)}</span>
+                      ${!c.requiere_revision ? '<span class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-semibold">⛔ Exonerado</span>' : ''}
+                    </div>
+                    <div class="text-[11.5px] font-semibold text-slate-800 leading-snug mt-0.5">${esc(c.curso)}</div>
+                  </td>
+                  <td class="py-2 px-1 text-center">${c.requiere_revision ? badgeCellHtml(c.mods.entrada, 'Prueba de Entrada') : '<span class="text-slate-300 text-[10px]">—</span>'}</td>
+                  <td class="py-2 px-1 text-center">${c.requiere_revision ? badgeCellHtml(c.mods.u1, 'Portafolio Unidad I') : '<span class="text-slate-300 text-[10px]">—</span>'}</td>
+                  <td class="py-2 px-1 text-center">${c.requiere_revision ? badgeCellHtml(c.mods.u2, 'Portafolio Unidad II') : '<span class="text-slate-300 text-[10px]">—</span>'}</td>
+                  <td class="py-2 px-1 text-center">${c.requiere_revision ? badgeCellHtml(c.mods.u3, 'Portafolio Unidad III') : '<span class="text-slate-300 text-[10px]">—</span>'}</td>
+                  <td class="py-2 px-1 text-center">${c.requiere_revision ? badgeCellHtml(c.mods.drive, 'Evidencias Drive') : '<span class="text-slate-300 text-[10px]">—</span>'}</td>
+                  <td class="py-2 px-1 text-center">${c.requiere_revision ? badgeCellHtml(c.mods.final, 'Informe Final') : '<span class="text-slate-300 text-[10px]">—</span>'}</td>
+                  <td class="py-2 pl-2 pr-3 text-right whitespace-nowrap">
+                    ${
+                      c.requiere_revision
+                        ? `<div class="inline-flex flex-col items-end gap-1">
+                            <span class="text-[11px] font-bold text-slate-800 tabular-nums">${c.pct}% <span class="font-medium text-slate-400">(${c.doneCount}/6)</span></span>
+                            <div class="w-14 h-1.5 rounded-full bg-slate-200 overflow-hidden"><div class="h-full ${cBar} rounded-full" style="width:${c.pct}%"></div></div>
+                          </div>`
+                        : '<span class="text-[10px] font-semibold text-rose-600">No aplica</span>'
+                    }
+                  </td>
+                </tr>`;
+            })
+            .join('');
+
+          return `
+            <section class="rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-2xs">
+              <div class="px-4 py-3 bg-slate-50/80 border-b border-slate-200/80 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2">
+                    <span class="px-2.5 py-0.5 rounded-lg bg-blue-600 text-white text-xs font-bold tabular-nums">Semestre ${esc(s.semestre)}</span>
+                    <span class="text-xs font-semibold text-slate-600">${s.totalCourses} curso(s)</span>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <span class="text-xs font-bold ${s.pct >= 80 ? 'text-emerald-700' : s.pct >= 40 ? 'text-blue-700' : 'text-amber-700'} tabular-nums">${s.pct}% <span class="text-[11px] font-medium text-slate-400">(${s.doneDeliverables}/${s.totalDeliverables})</span></span>
+                    <a href="index.html?docente=${encodeURIComponent(teacherName)}&semestre=${encodeURIComponent(s.semestre)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-semibold">👁 Ver como</a>
+                  </div>
+                </div>
+                <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+                  <div class="h-full ${barCls} rounded-full transition-all" style="width:${s.pct}%"></div>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  ${pillItem('Entrada', s.modTotals.entrada)}
+                  ${pillItem('U1', s.modTotals.u1)}
+                  ${pillItem('U2', s.modTotals.u2)}
+                  ${pillItem('U3', s.modTotals.u3)}
+                  ${pillItem('Drive', s.modTotals.drive)}
+                  ${pillItem('Final', s.modTotals.final)}
+                </div>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr class="bg-white border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase">
+                      <th class="py-2 pl-3 pr-2">Asignatura</th>
+                      <th class="py-2 px-1 text-center" title="Prueba de Entrada">Entr.</th>
+                      <th class="py-2 px-1 text-center" title="Portafolio Unidad I">U1</th>
+                      <th class="py-2 px-1 text-center" title="Portafolio Unidad II">U2</th>
+                      <th class="py-2 px-1 text-center" title="Portafolio Unidad III">U3</th>
+                      <th class="py-2 px-1 text-center" title="Evidencias Drive">Drive</th>
+                      <th class="py-2 px-1 text-center" title="Informe Final">Final</th>
+                      <th class="py-2 pl-2 pr-3 text-right">Avance</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">${courseRows}</tbody>
+                </table>
+              </div>
+            </section>`;
+        })
+        .join('');
+
+  document.getElementById('drawerBody').innerHTML = `<div class="space-y-4">${headerHtml}${legendHtml}${semCardsHtml}</div>`;
+}
+
+window.printTeacherHistoryPdf = () => {
+  const { teacherName, details, semesters, activeSem } = teacherReportState;
+  const visible = activeSem === 'ALL' ? semesters : semesters.filter((s) => s.semestre === activeSem);
+  const nowStr = new Date().toLocaleString('es-PE', { timeZone: 'America/Lima', dateStyle: 'long', timeStyle: 'short' });
+  const sym = (m) => (m.status === 'Completado' ? '<span style="color:#047857;font-weight:700;">✓</span>' : m.status === 'Pendiente' ? '<span style="color:#b45309;font-weight:700;">Pend.</span>' : '<span style="color:#94a3b8;">—</span>');
+
+  const sectionsHtml = visible
+    .map(
+      (s) => `
+      <h2>Semestre ${esc(s.semestre)} — ${s.pct}% de cumplimiento (${s.doneDeliverables}/${s.totalDeliverables} entregables en ${s.totalCourses} curso(s))</h2>
+      <table>
+        <thead>
+          <tr><th>Código</th><th>Asignatura</th><th>Sec.</th><th style="text-align:center;">Entrada</th><th style="text-align:center;">U1</th><th style="text-align:center;">U2</th><th style="text-align:center;">U3</th><th style="text-align:center;">Drive</th><th style="text-align:center;">Final</th><th style="text-align:right;">Avance</th></tr>
+        </thead>
+        <tbody>
+          ${s.courses
+            .map(
+              (c) => `<tr>
+                <td style="font-weight:700;">${esc(c.codigo)}</td>
+                <td>${esc(c.curso)}${!c.requiere_revision ? ' <em>(Exonerado)</em>' : ''}</td>
+                <td style="text-align:center;">${esc(c.seccion)}</td>
+                <td style="text-align:center;">${c.requiere_revision ? sym(c.mods.entrada) : '—'}</td>
+                <td style="text-align:center;">${c.requiere_revision ? sym(c.mods.u1) : '—'}</td>
+                <td style="text-align:center;">${c.requiere_revision ? sym(c.mods.u2) : '—'}</td>
+                <td style="text-align:center;">${c.requiere_revision ? sym(c.mods.u3) : '—'}</td>
+                <td style="text-align:center;">${c.requiere_revision ? sym(c.mods.drive) : '—'}</td>
+                <td style="text-align:center;">${c.requiere_revision ? sym(c.mods.final) : '—'}</td>
+                <td style="text-align:right;font-weight:700;">${c.requiere_revision ? `${c.pct}% (${c.doneCount}/6)` : 'No aplica'}</td>
+              </tr>`
+            )
+            .join('')}
+        </tbody>
+      </table>`
+    )
+    .join('');
+
+  const html = `<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8" />
+    <title>Informe Docente · ${esc(teacherName)}</title>
+    <style>
+      @page { size: A4 portrait; margin: 14mm; }
+      body { font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; margin: 0; font-size: 11px; }
+      .header { border-bottom: 2px solid #0f294d; padding-bottom: 10px; margin-bottom: 14px; }
+      .inst { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; color: #475569; font-weight: 700; }
+      h1 { margin: 4px 0 2px; font-size: 17px; color: #0f294d; }
+      h2 { font-size: 12px; color: #0f294d; margin: 16px 0 6px; padding-bottom: 4px; border-bottom: 1px solid #cbd5e1; }
+      table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+      th, td { border: 1px solid #e2e8f0; padding: 5px 6px; font-size: 10px; }
+      th { background: #f1f5f9; color: #334155; text-align: left; }
+      .no-print { text-align: right; margin-bottom: 10px; }
+      .no-print button { background: #1d4ed8; color: #fff; border: none; padding: 7px 14px; border-radius: 7px; font-weight: 600; cursor: pointer; }
+      @media print { .no-print { display: none; } }
+    </style></head><body>
+    <div class="no-print"><button onclick="window.print()">Imprimir / Guardar PDF</button></div>
+    <div class="header">
+      <div class="inst">Universidad Privada de Tacna · FAING · Escuela Profesional de Ingeniería de Sistemas</div>
+      <h1>Informe Individual de Cumplimiento Docente</h1>
+      <div><strong>Docente:</strong> ${esc(teacherName)}${details?.correo_institucional ? ` · ${esc(details.correo_institucional)}` : ''} · <strong>Emitido:</strong> ${esc(nowStr)}</div>
+    </div>
+    ${sectionsHtml}
+  </body></html>`;
+  const w = window.open('', '_blank', 'width=980,height=780');
+  if (!w) return Swal.fire({ icon: 'warning', title: 'Ventana bloqueada', text: 'Permite ventanas emergentes para generar el PDF.' });
+  w.document.open();
+  w.document.write(html);
+  w.document.close();
 };
 
 initAdminDrawerResize();
