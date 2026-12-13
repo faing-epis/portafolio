@@ -1092,22 +1092,20 @@ function renderReportTypeControls() {
     docSlot.innerHTML = `
       <button type="button" onclick="setReportTypeFilter('docPortfolio')" class="w-full text-left p-3 rounded-xl border transition-all space-y-2 ${
         activeDoc
-          ? 'bg-teal-600 border-teal-600 text-white shadow-sm'
-          : 'bg-teal-50/70 hover:bg-teal-100/60 border-teal-200 text-teal-950'
+          ? 'bg-gradient-to-r from-teal-600 to-teal-700 border-teal-700 text-white shadow-md ring-2 ring-teal-300/80 ring-offset-1'
+          : 'bg-teal-600/90 hover:bg-teal-600 border-teal-600 text-white shadow-xs opacity-95 hover:opacity-100'
       }">
         <div class="flex items-center justify-between gap-2">
           <span class="flex items-center gap-2 min-w-0">
-            <span class="w-7 h-7 rounded-lg flex items-center justify-center text-sm shrink-0 ${
-              activeDoc ? 'bg-white/20 text-white' : 'bg-white text-teal-700 border border-teal-200'
-            }">${docMeta.icon}</span>
-            <span class="text-[12.5px] font-bold">${docMeta.label}</span>
+            <span class="w-7 h-7 rounded-lg flex items-center justify-center text-sm shrink-0 bg-white/20 text-white">${docMeta.icon}</span>
+            <span class="text-[12.5px] font-bold truncate">${docMeta.label}</span>
           </span>
           <span class="px-1.5 py-0.5 rounded-md text-[10px] font-bold tabular-nums shrink-0 ${
-            activeDoc ? 'bg-white/20 text-white' : 'bg-white text-teal-800 border border-teal-200'
+            activeDoc ? 'bg-white text-teal-800 shadow-2xs' : 'bg-white/20 text-white'
           }">${docDone}/${totalCourses}</span>
         </div>
-        <div class="h-1.5 w-full rounded-full overflow-hidden ${activeDoc ? 'bg-white/25' : 'bg-teal-200/70'}">
-          <div class="h-full rounded-full transition-all duration-500 ${activeDoc ? 'bg-emerald-200' : 'bg-teal-600'}" style="width:${docPct}%"></div>
+        <div class="h-1.5 w-full rounded-full overflow-hidden bg-white/25">
+          <div class="h-full rounded-full transition-all duration-500 bg-emerald-200" style="width:${docPct}%"></div>
         </div>
       </button>`;
   }

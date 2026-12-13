@@ -666,7 +666,7 @@ function renderTeacherGroups(rows) {
                 <div class="w-8 h-8 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 font-bold text-[11px] flex items-center justify-center shrink-0">${initials(doc)}</div>
                 <div class="min-w-0"><div class="font-semibold text-slate-800 truncate">${esc(doc)}</div><div class="text-[11px] text-slate-400">${list.length} cursos</div></div>
               </div>
-              <a href="index.html?docente=${encodeURIComponent(doc)}&semestre=${encodeURIComponent(semesterSel.value)}" onclick="event.stopPropagation()" class="shrink-0 whitespace-nowrap px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 text-[11px] font-semibold">Ver Portal ↗</a>
+              <a href="index.html?docente=${encodeURIComponent(doc)}&semestre=${encodeURIComponent(semesterSel.value)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Abrir el portal viendo como este docente" class="shrink-0 whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 text-[11px] font-semibold"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/><circle cx="12" cy="12" r="3"/></svg>Ver como</a>
             </div>
           </td>
           <td class="py-3 px-3"><div class="flex items-center gap-2"><div class="w-24 h-2 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-teal-600 rounded-full" style="width:${pct}%"></div></div><span class="tabular-nums font-semibold">${pct}%</span></div></td>
@@ -797,7 +797,7 @@ window.renderUsersTable = () => {
         </td>
         <td class="py-3 pl-3 pr-5 text-right whitespace-nowrap text-xs">
           <div class="inline-flex items-center gap-1.5">
-            ${u.rol !== 'admin' ? `<a href="index.html?docente=${encodeURIComponent(u.nombre_completo)}&semestre=${encodeURIComponent(semesterSel.value)}" class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-semibold">Portal ↗</a>` : ''}
+            ${u.rol !== 'admin' ? `<a href="index.html?docente=${encodeURIComponent(u.nombre_completo)}&semestre=${encodeURIComponent(semesterSel.value)}" target="_blank" rel="noopener" title="Abrir el portal viendo como este docente" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-semibold"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/><circle cx="12" cy="12" r="3"/></svg>Ver como</a>` : ''}
             ${u.activo ? `<button onclick="sendUserResetLink('${u.id}')" type="button" title="Generar y enviar enlace de restablecimiento" class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 hover:bg-amber-100 font-semibold">Restablecer</button>` : ''}
             <button onclick="openUserModal('${u.id}')" type="button" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-semibold">Editar</button>
           </div>
