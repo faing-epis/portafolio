@@ -4205,162 +4205,146 @@ function renderTeacherHistoryReportDrawer() {
   const doneDelivAll = semesters.reduce((a, s) => a + s.doneDeliverables, 0);
   const avgPctAll = totalDelivAll ? Math.round((doneDelivAll / totalDelivAll) * 100) : 0;
 
+  document.getElementById('drawerSubtitle').textContent =
+    `${details?.grado_titulo || 'Docente EPIS'}${details?.correo_institucional ? ' · ' + details.correo_institucional : ''}`;
+
   const badgeCellHtml = (m, label) => {
     if (m.status === 'Completado') {
       if (m.url) {
-        return `<a href="${esc(m.url)}" target="_blank" rel="noopener" title="${esc(label)}: Completado (clic para abrir en Drive)" class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 font-bold text-[11px] transition-colors">✓</a>`;
+        return `<a href="${esc(m.url)}" target="_blank" rel="noopener" title="${esc(label)}: Completado (clic para abrir en Drive)" class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-600 font-semibold text-[11px] transition-colors">✓</a>`;
       }
-      return `<span title="${esc(label)}: Completado" class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-[11px]">✓</span>`;
+      return `<span title="${esc(label)}: Completado" class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-50 text-emerald-600 font-semibold text-[11px]">✓</span>`;
     }
     if (m.status === 'Pendiente') {
       if (m.url) {
-        return `<a href="${esc(m.url)}" target="_blank" rel="noopener" title="${esc(label)}: Pendiente (clic para ver en Drive)" class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 font-bold text-[11px]">◔</a>`;
+        return `<a href="${esc(m.url)}" target="_blank" rel="noopener" title="${esc(label)}: En progreso (clic para ver en Drive)" class="inline-flex items-center justify-center w-6 h-6 rounded-full hover:bg-amber-50 transition-colors"><span class="w-2 h-2 rounded-full bg-amber-400"></span></a>`;
       }
-      return `<span title="${esc(label)}: Pendiente" class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 font-bold text-[11px]">◔</span>`;
+      return `<span title="${esc(label)}: En progreso" class="inline-flex items-center justify-center w-6 h-6"><span class="w-2 h-2 rounded-full bg-amber-400"></span></span>`;
     }
-    return `<span title="${esc(label)}: Sin Registro" class="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-slate-50 text-slate-300 border border-slate-200/70 text-[11px]">—</span>`;
+    return `<span title="${esc(label)}: Sin Registro" class="inline-flex items-center justify-center w-6 h-6 text-slate-300 text-xs">·</span>`;
   };
 
   const visibleSemesters = activeSem === 'ALL' ? semesters : semesters.filter((s) => s.semestre === activeSem);
 
   const headerHtml = `
-    <div class="rounded-2xl border border-blue-200/80 bg-gradient-to-br from-blue-50/80 via-white to-emerald-50/50 p-4 space-y-3">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div class="flex items-center gap-3 min-w-0">
-          ${avatarHtml(teacherName)}
-          <div class="min-w-0">
-            <div class="text-sm font-bold text-slate-900 leading-snug">${esc(teacherName)}</div>
-            <div class="text-[11px] text-slate-500 truncate">${esc(details?.grado_titulo || 'Docente EPIS')}${details?.correo_institucional ? ' · ' + esc(details.correo_institucional) : ''}</div>
-          </div>
+    <div class="space-y-3">
+      <div class="grid grid-cols-3 gap-2.5">
+        <div class="rounded-xl bg-white border border-slate-200/75 px-3.5 py-2.5">
+          <div class="text-[10px] font-medium text-slate-400 uppercase tracking-wide">Semestres</div>
+          <div class="text-lg font-bold text-slate-800 tabular-nums mt-0.5">${totalSems}</div>
         </div>
-        <button type="button" onclick="printTeacherHistoryPdf()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold shadow-2xs transition-colors shrink-0 cursor-pointer">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6z"/></svg>
+        <div class="rounded-xl bg-white border border-slate-200/75 px-3.5 py-2.5">
+          <div class="text-[10px] font-medium text-slate-400 uppercase tracking-wide">Secciones</div>
+          <div class="text-lg font-bold text-slate-800 tabular-nums mt-0.5">${totalCoursesAll}</div>
+        </div>
+        <div class="rounded-xl bg-white border border-slate-200/75 px-3.5 py-2.5">
+          <div class="text-[10px] font-medium text-slate-400 uppercase tracking-wide">Avance Global</div>
+          <div class="text-lg font-bold text-slate-800 tabular-nums mt-0.5">${avgPctAll}% <span class="text-[11px] font-normal text-slate-400">(${doneDelivAll}/${totalDelivAll})</span></div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        ${
+          semesters.length
+            ? `<div class="inline-flex flex-wrap items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200/60">
+                <button type="button" onclick="setTeacherReportSemFilter('ALL')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                  activeSem === 'ALL' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                }">Todos (${totalSems})</button>
+                ${semesters
+                  .map(
+                    (s) => `<button type="button" onclick="setTeacherReportSemFilter('${esc(s.semestre)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold tabular-nums transition-all cursor-pointer ${
+                      activeSem === s.semestre ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                    }">${esc(s.semestre)} <span class="text-slate-400 font-medium">${s.pct}%</span></button>`
+                  )
+                  .join('')}
+              </div>`
+            : '<div></div>'
+        }
+        <button type="button" onclick="printTeacherHistoryPdf()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-[11px] font-semibold transition-colors shrink-0 cursor-pointer">
+          <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6z"/></svg>
           Informe PDF
         </button>
       </div>
-
-      <div class="grid grid-cols-3 gap-2.5 text-center">
-        <div class="rounded-xl bg-white border border-slate-200/80 p-2.5">
-          <div class="text-[10px] font-semibold text-slate-400 uppercase">Semestres</div>
-          <div class="text-base font-bold text-slate-900 tabular-nums mt-0.5">${totalSems}</div>
-        </div>
-        <div class="rounded-xl bg-white border border-slate-200/80 p-2.5">
-          <div class="text-[10px] font-semibold text-slate-400 uppercase">Secciones</div>
-          <div class="text-base font-bold text-slate-900 tabular-nums mt-0.5">${totalCoursesAll}</div>
-        </div>
-        <div class="rounded-xl bg-white border border-slate-200/80 p-2.5">
-          <div class="text-[10px] font-semibold text-slate-400 uppercase">Avance Global</div>
-          <div class="text-base font-bold ${avgPctAll >= 80 ? 'text-emerald-700' : avgPctAll >= 40 ? 'text-blue-700' : 'text-amber-700'} tabular-nums mt-0.5">${avgPctAll}%</div>
-        </div>
-      </div>
-
-      ${
-        semesters.length
-          ? `<div class="flex flex-wrap items-center gap-1.5 pt-1">
-              <button type="button" onclick="setTeacherReportSemFilter('ALL')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
-                activeSem === 'ALL' ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-600 border-slate-200 hover:border-blue-300'
-              }">Todos (${totalSems})</button>
-              ${semesters
-                .map(
-                  (s) => `<button type="button" onclick="setTeacherReportSemFilter('${esc(s.semestre)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors tabular-nums cursor-pointer ${
-                    activeSem === s.semestre ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200 hover:border-blue-300'
-                  }">${esc(s.semestre)} · ${s.pct}%</button>`
-                )
-                .join('')}
-            </div>`
-          : ''
-      }
     </div>`;
 
   const legendHtml = semesters.length
-    ? `<div class="flex flex-wrap items-center gap-3 px-1 text-[11px] text-slate-500">
-        <span class="inline-flex items-center gap-1"><span class="w-4 h-4 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center justify-center font-bold text-[10px]">✓</span> Completado (clic abre Drive)</span>
-        <span class="inline-flex items-center gap-1"><span class="w-4 h-4 rounded bg-amber-50 text-amber-700 border border-amber-200 inline-flex items-center justify-center font-bold text-[10px]">◔</span> Pendiente</span>
-        <span class="inline-flex items-center gap-1"><span class="w-4 h-4 rounded bg-slate-50 text-slate-400 border border-slate-200 inline-flex items-center justify-center text-[10px]">—</span> Sin Registro</span>
+    ? `<div class="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-[11px] text-slate-400">
+        <span class="inline-flex items-center gap-1.5"><span class="w-4 h-4 rounded-full bg-emerald-50 text-emerald-600 inline-flex items-center justify-center font-semibold text-[10px]">✓</span> Completado (clic abre Drive)</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span> En progreso</span>
+        <span class="inline-flex items-center gap-1.5"><span class="text-slate-300 font-bold">·</span> Sin registro</span>
       </div>`
     : '';
 
   const semCardsHtml = !visibleSemesters.length
-    ? `<div class="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">Este docente no tiene cursos asignados en los semestres registrados.</div>`
+    ? `<div class="rounded-2xl border border-slate-200/80 bg-white p-8 text-center text-xs text-slate-500">Este docente no tiene cursos asignados en los semestres registrados.</div>`
     : visibleSemesters
         .map((s) => {
-          const barCls = s.pct >= 100 ? 'bg-emerald-500' : s.pct >= 50 ? 'bg-blue-600' : s.pct > 0 ? 'bg-amber-500' : 'bg-slate-300';
-          const pillItem = (lbl, done) =>
-            `<span class="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-200/80 text-[10px] font-semibold text-slate-600 tabular-nums">${lbl}: <strong class="${done === s.reviewableCourses && s.reviewableCourses > 0 ? 'text-emerald-700' : 'text-slate-800'}">${done}/${s.reviewableCourses}</strong></span>`;
+          const barCls = s.pct >= 100 ? 'bg-emerald-500' : 'bg-slate-700';
 
           const courseRows = s.courses
-            .map((c) => {
-              const cBar = c.pct >= 100 ? 'bg-emerald-500' : c.pct >= 50 ? 'bg-blue-600' : c.pct > 0 ? 'bg-amber-500' : 'bg-slate-300';
-              return `
-                <tr class="${c.requiere_revision ? 'hover:bg-slate-50/70' : 'bg-rose-50/30'}">
-                  <td class="py-2.5 pl-3 pr-2">
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                      <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200/70 text-[10px] font-bold tabular-nums">${esc(c.codigo)}</span>
-                      <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">Sec. ${esc(c.seccion)}</span>
-                      ${!c.requiere_revision ? '<span class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px] font-semibold">⛔ Exonerado</span>' : ''}
+            .map((c) => `
+                <tr class="${c.requiere_revision ? 'hover:bg-slate-50/70' : 'bg-slate-50/60 text-slate-400'} transition-colors">
+                  <td class="py-2.5 pl-4 pr-2">
+                    <div class="flex items-center gap-1.5 text-[10.5px] text-slate-400 font-medium">
+                      <span class="font-semibold text-slate-600 tabular-nums">${esc(c.codigo)}</span>
+                      <span>·</span>
+                      <span>Sec. ${esc(c.seccion)}</span>
+                      ${!c.requiere_revision ? '<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 text-[9.5px] font-semibold">Exonerado</span>' : ''}
                     </div>
-                    <div class="text-[11.5px] font-semibold text-slate-800 leading-snug mt-0.5">${esc(c.curso)}</div>
+                    <div class="text-[12px] font-medium text-slate-800 leading-snug mt-0.5">${esc(c.curso)}</div>
                   </td>
-                  <td class="py-2 px-1 text-center">${c.requiere_revision ? badgeCellHtml(c.mods.entrada, 'Prueba de Entrada') : '<span class="text-slate-300 text-[10px]">—</span>'}</td>
-                  <td class="py-2 px-1 text-center">${c.requiere_revision ? badgeCellHtml(c.mods.u1, 'Portafolio Unidad I') : '<span class="text-slate-300 text-[10px]">—</span>'}</td>
-                  <td class="py-2 px-1 text-center">${c.requiere_revision ? badgeCellHtml(c.mods.u2, 'Portafolio Unidad II') : '<span class="text-slate-300 text-[10px]">—</span>'}</td>
-                  <td class="py-2 px-1 text-center">${c.requiere_revision ? badgeCellHtml(c.mods.u3, 'Portafolio Unidad III') : '<span class="text-slate-300 text-[10px]">—</span>'}</td>
-                  <td class="py-2 px-1 text-center">${c.requiere_revision ? badgeCellHtml(c.mods.drive, 'Evidencias Drive') : '<span class="text-slate-300 text-[10px]">—</span>'}</td>
-                  <td class="py-2 px-1 text-center">${c.requiere_revision ? badgeCellHtml(c.mods.final, 'Informe Final') : '<span class="text-slate-300 text-[10px]">—</span>'}</td>
-                  <td class="py-2 pl-2 pr-3 text-right whitespace-nowrap">
+                  <td class="py-2 px-1 text-center">${c.requiere_revision ? badgeCellHtml(c.mods.entrada, 'Prueba de Entrada') : '<span class="text-slate-300">·</span>'}</td>
+                  <td class="py-2 px-1 text-center">${c.requiere_revision ? badgeCellHtml(c.mods.u1, 'Portafolio Unidad I') : '<span class="text-slate-300">·</span>'}</td>
+                  <td class="py-2 px-1 text-center">${c.requiere_revision ? badgeCellHtml(c.mods.u2, 'Portafolio Unidad II') : '<span class="text-slate-300">·</span>'}</td>
+                  <td class="py-2 px-1 text-center">${c.requiere_revision ? badgeCellHtml(c.mods.u3, 'Portafolio Unidad III') : '<span class="text-slate-300">·</span>'}</td>
+                  <td class="py-2 px-1 text-center">${c.requiere_revision ? badgeCellHtml(c.mods.drive, 'Evidencias Drive') : '<span class="text-slate-300">·</span>'}</td>
+                  <td class="py-2 px-1 text-center">${c.requiere_revision ? badgeCellHtml(c.mods.final, 'Informe Final') : '<span class="text-slate-300">·</span>'}</td>
+                  <td class="py-2 pl-2 pr-4 text-right whitespace-nowrap tabular-nums">
                     ${
                       c.requiere_revision
-                        ? `<div class="inline-flex flex-col items-end gap-1">
-                            <span class="text-[11px] font-bold text-slate-800 tabular-nums">${c.pct}% <span class="font-medium text-slate-400">(${c.doneCount}/6)</span></span>
-                            <div class="w-14 h-1.5 rounded-full bg-slate-200 overflow-hidden"><div class="h-full ${cBar} rounded-full" style="width:${c.pct}%"></div></div>
-                          </div>`
-                        : '<span class="text-[10px] font-semibold text-rose-600">No aplica</span>'
+                        ? `<span class="text-[11.5px] font-semibold ${c.pct >= 100 ? 'text-emerald-700' : 'text-slate-700'}">${c.pct}%</span>
+                           <span class="text-[10.5px] text-slate-400 ml-0.5">${c.doneCount}/6</span>`
+                        : '<span class="text-[10.5px] text-slate-400">No aplica</span>'
                     }
                   </td>
-                </tr>`;
-            })
+                </tr>`)
             .join('');
 
           return `
-            <section class="rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-2xs">
-              <div class="px-4 py-3 bg-slate-50/80 border-b border-slate-200/80 space-y-2">
+            <section class="rounded-2xl border border-slate-200/80 bg-white overflow-hidden">
+              <div class="px-4 py-3 bg-slate-50/60 border-b border-slate-200/70 space-y-2">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div class="flex items-center gap-2">
-                    <span class="px-2.5 py-0.5 rounded-lg bg-blue-600 text-white text-xs font-bold tabular-nums">Semestre ${esc(s.semestre)}</span>
-                    <span class="text-xs font-semibold text-slate-600">${s.totalCourses} curso(s)</span>
+                    <span class="text-xs font-bold text-slate-900 tabular-nums">Semestre ${esc(s.semestre)}</span>
+                    <span class="text-[11px] text-slate-400">· ${s.totalCourses} curso(s)</span>
                   </div>
-                  <div class="flex items-center gap-2">
-                    <span class="text-xs font-bold ${s.pct >= 80 ? 'text-emerald-700' : s.pct >= 40 ? 'text-blue-700' : 'text-amber-700'} tabular-nums">${s.pct}% <span class="text-[11px] font-medium text-slate-400">(${s.doneDeliverables}/${s.totalDeliverables})</span></span>
-                    <a href="index.html?docente=${encodeURIComponent(teacherName)}&semestre=${encodeURIComponent(s.semestre)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[10px] font-semibold">👁 Ver como</a>
+                  <div class="flex items-center gap-3">
+                    <span class="text-xs font-semibold text-slate-700 tabular-nums">${s.pct}% <span class="text-[11px] font-normal text-slate-400">(${s.doneDeliverables}/${s.totalDeliverables})</span></span>
+                    <a href="index.html?docente=${encodeURIComponent(teacherName)}&semestre=${encodeURIComponent(s.semestre)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-blue-700 transition-colors">
+                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/><circle cx="12" cy="12" r="3"/></svg>
+                      Ver como
+                    </a>
                   </div>
                 </div>
-                <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+                <div class="w-full h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
                   <div class="h-full ${barCls} rounded-full transition-all" style="width:${s.pct}%"></div>
-                </div>
-                <div class="flex flex-wrap items-center gap-1.5">
-                  ${pillItem('Entrada', s.modTotals.entrada)}
-                  ${pillItem('U1', s.modTotals.u1)}
-                  ${pillItem('U2', s.modTotals.u2)}
-                  ${pillItem('U3', s.modTotals.u3)}
-                  ${pillItem('Drive', s.modTotals.drive)}
-                  ${pillItem('Final', s.modTotals.final)}
                 </div>
               </div>
               <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr class="bg-white border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase">
-                      <th class="py-2 pl-3 pr-2">Asignatura</th>
+                    <tr class="bg-white border-b border-slate-100 text-[10px] font-semibold text-slate-400 uppercase tracking-wide">
+                      <th class="py-2 pl-4 pr-2">Asignatura</th>
                       <th class="py-2 px-1 text-center" title="Prueba de Entrada">Entr.</th>
                       <th class="py-2 px-1 text-center" title="Portafolio Unidad I">U1</th>
                       <th class="py-2 px-1 text-center" title="Portafolio Unidad II">U2</th>
                       <th class="py-2 px-1 text-center" title="Portafolio Unidad III">U3</th>
                       <th class="py-2 px-1 text-center" title="Evidencias Drive">Drive</th>
                       <th class="py-2 px-1 text-center" title="Informe Final">Final</th>
-                      <th class="py-2 pl-2 pr-3 text-right">Avance</th>
+                      <th class="py-2 pl-2 pr-4 text-right">Avance</th>
                     </tr>
                   </thead>
-                  <tbody class="divide-y divide-slate-100">${courseRows}</tbody>
+                  <tbody class="divide-y divide-slate-100/90">${courseRows}</tbody>
                 </table>
               </div>
             </section>`;
