@@ -4096,10 +4096,35 @@ window.openSyncDriveSemesterModal = async () => {
         ? `<span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-bold">${totalDeltaFiles} archivo(s)</span>`
         : `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 font-semibold">Sin cambios (0)</span>`;
 
+    const uniqueChangedTeachers = [...new Set(changedCourses.map((c) => c.docente).filter(Boolean))];
+    const teachersPreviewHtml = uniqueChangedTeachers.length
+      ? `<div class="rounded-xl bg-white border border-slate-200/80 p-2.5 text-left space-y-1 max-h-36 overflow-y-auto">
+          <div class="text-[10px] font-semibold text-slate-400 uppercase">Docentes con cambios (${uniqueChangedTeachers.length})</div>
+          ${uniqueChangedTeachers
+            .slice(0, 8)
+            .map((tName) => {
+              const tCourses = changedCourses.filter((c) => c.docente === tName);
+              const tDelta = tCourses.reduce((acc, x) => acc + Number(x.deltaFiles || 0), 0);
+              const tBadge =
+                tDelta > 0
+                  ? `<span class="text-emerald-700 font-bold">+${tDelta}</span>`
+                  : tDelta < 0
+                  ? `<span class="text-rose-600 font-bold">${tDelta}</span>`
+                  : `<span class="text-slate-500 font-semibold">±0</span>`;
+              return `<div class="flex items-center justify-between gap-2 text-[11px]">
+                <span class="font-medium text-slate-700 truncate">${esc(tName)} <span class="text-slate-400">(${tCourses.length} curso${tCourses.length > 1 ? 's' : ''})</span></span>
+                <span class="tabular-nums shrink-0">${tBadge}</span>
+              </div>`;
+            })
+            .join('')}
+          ${uniqueChangedTeachers.length > 8 ? `<div class="text-[10px] text-slate-400">y ${uniqueChangedTeachers.length - 8} docente(s) más...</div>` : ''}
+        </div>`
+      : '';
+
     const doneRes = await Swal.fire({
       icon: errorCount && !updatedCount ? 'error' : 'success',
       title: stopRequested ? 'Sincronización detenida' : 'Sincronización completada',
-      width: 500,
+      width: 520,
       html: `<div class="text-xs text-slate-600 space-y-2.5">
         <div><strong>${updatedCount}</strong> de <strong>${syncable.length}</strong> curso(s) escaneados en tiempo real (${esc(sem)}).</div>
         <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 flex items-center justify-between gap-2">
@@ -4109,7 +4134,8 @@ window.openSyncDriveSemesterModal = async () => {
           </div>
           ${deltaBadge}
         </div>
-        <div class="text-[11px] text-slate-500">Cursos con cambios detectados: <strong class="text-slate-800">${totalChangedCourses}</strong></div>
+        <div class="text-[11px] text-slate-500">Modificaciones detectadas: <strong class="text-slate-800">${uniqueChangedTeachers.length} docente(s) · ${totalChangedCourses} curso(s)</strong></div>
+        ${teachersPreviewHtml}
         ${errorCount ? `<div class="text-amber-700">${errorCount} curso(s) omitidos o con error de acceso en Drive.</div>` : ''}
       </div>`,
       showCancelButton: true,
@@ -4331,57 +4357,99 @@ function renderSyncDriveHistoryDrawer() {
             </div>`
           : '';
 
+      // Agrupar cursos modificados por Docente -> Curso -> Carpeta -> Archivo
+      const teacherGroups = [];
+      if (changedList.length) {
+        const gMap = {};
+        changedList.forEach((c) => {
+          const tName = c.docente || 'Docente no especificado';
+          if (!gMap[tName]) {
+            gMap[tName] = { docente: tName, courses: [], deltaFiles: 0, prevFiles: 0, newFiles: 0 };
+            teacherGroups.push(gMap[tName]);
+          }
+          gMap[tName].courses.push(c);
+          gMap[tName].deltaFiles += Number(c.deltaFiles || 0);
+          gMap[tName].prevFiles += Number(c.prevFiles || 0);
+          gMap[tName].newFiles += Number(c.newFiles || 0);
+        });
+        teacherGroups.sort((a, b) => Math.abs(b.deltaFiles) - Math.abs(a.deltaFiles) || compareValues(a.docente, b.docente, 'asc'));
+      }
+
       const changesDetailHtml = changedList.length
         ? `<div class="pt-1">
-            <button type="button" onclick="toggleSyncHistoryCard('${item.id}')" class="w-full flex items-center justify-between px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/80 text-[11px] font-semibold text-slate-700 transition-colors cursor-pointer">
-              <span>${isOpen ? '▾' : '▸'} Ver cambios detectados en ${changedCount} curso(s)</span>
-              <span class="text-[10px] text-slate-400">${isOpen ? 'Ocultar' : 'Desplegar'}</span>
+            <button type="button" onclick="toggleSyncHistoryCard('${item.id}')" class="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50/70 hover:bg-blue-50/50 border border-slate-200/80 text-[11px] font-semibold text-slate-700 transition-colors cursor-pointer">
+              <span>${isOpen ? '▾' : '▸'} Desglose: <strong class="text-slate-900">${teacherGroups.length} docente(s)</strong> · <strong class="text-slate-900">${changedCount} curso(s)</strong> con cambios</span>
+              <span class="text-[10px] text-blue-700 font-semibold">${isOpen ? 'Ocultar' : 'Ver detalle'}</span>
             </button>
             ${
               isOpen
-                ? `<div class="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-white overflow-hidden">
-                    ${changedList
-                      .map((c) => {
-                        const dc = Number(c.deltaFiles || 0);
-                        const dcBadge =
-                          dc > 0
-                            ? `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10.5px] font-bold tabular-nums">+${dc}</span>`
-                            : dc < 0
-                            ? `<span class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200/80 text-[10.5px] font-bold tabular-nums">${dc}</span>`
-                            : `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10.5px] font-semibold">±0</span>`;
-                        const foldersHtml = (c.folderChanges || []).length
-                          ? `<div class="mt-1.5 space-y-1 pl-2 border-l-2 border-slate-200">
-                              ${c.folderChanges
-                                .map((fc) => {
-                                  const fDelta = Number(fc.delta || 0);
-                                  const fSign = fDelta > 0 ? `+${fDelta}` : `${fDelta}`;
-                                  const added = (fc.addedNames || []).map((nm) => `<div class="text-[10.5px] text-emerald-700 truncate" title="${esc(nm)}">+ ${esc(nm)}</div>`).join('');
-                                  const removed = (fc.removedNames || []).map((nm) => `<div class="text-[10.5px] text-rose-600 truncate" title="${esc(nm)}">− ${esc(nm)}</div>`).join('');
-                                  return `<div class="text-[10.5px]">
-                                    <div class="text-slate-600 font-medium">${esc(friendlyFolderLabel(fc.key))}: <span class="tabular-nums text-slate-400">${fc.prevCount} → ${fc.newCount}</span> <span class="${fDelta > 0 ? 'text-emerald-700' : 'text-rose-600'} font-semibold">(${fSign})</span></div>
-                                    ${added}${removed}
-                                  </div>`;
-                                })
-                                .join('')}
-                            </div>`
-                          : '';
-                        return `<div class="px-3 py-2.5 hover:bg-slate-50/70 transition-colors">
-                          <div class="flex items-start justify-between gap-2">
-                            <div class="min-w-0">
-                              <div class="flex items-center gap-1.5 flex-wrap">
-                                <span class="text-[11px] font-bold text-blue-700 tabular-nums">${esc(c.codigo || c.id_unico)}</span>
-                                ${c.seccion ? `<span class="text-[10.5px] text-slate-400">Sec. ${esc(c.seccion)}</span>` : ''}
-                                <span class="text-[11.5px] font-semibold text-slate-800 truncate">${esc(c.curso || '')}</span>
+                ? `<div class="mt-2 space-y-2">
+                    ${teacherGroups
+                      .map((tg) => {
+                        const tdBadge =
+                          tg.deltaFiles > 0
+                            ? `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10.5px] font-bold tabular-nums">+${tg.deltaFiles}</span>`
+                            : tg.deltaFiles < 0
+                            ? `<span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200/80 text-[10.5px] font-bold tabular-nums">${tg.deltaFiles}</span>`
+                            : `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10.5px] font-semibold">±0</span>`;
+                        const tRows = tg.courses
+                          .map((c) => {
+                            const dc = Number(c.deltaFiles || 0);
+                            const dcBadge =
+                              dc > 0
+                                ? `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10px] font-bold tabular-nums">+${dc}</span>`
+                                : dc < 0
+                                ? `<span class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200/80 text-[10px] font-bold tabular-nums">${dc}</span>`
+                                : `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">±0</span>`;
+                            const foldersHtml = (c.folderChanges || []).length
+                              ? `<div class="mt-1.5 space-y-1 pl-2.5 border-l-2 border-teal-200/80">
+                                  ${c.folderChanges
+                                    .map((fc) => {
+                                      const fDelta = Number(fc.delta || 0);
+                                      const fSign = fDelta > 0 ? `+${fDelta}` : `${fDelta}`;
+                                      const added = (fc.addedNames || []).map((nm) => `<div class="text-[10.5px] text-emerald-700 truncate" title="${esc(nm)}">+ ${esc(nm)}</div>`).join('');
+                                      const removed = (fc.removedNames || []).map((nm) => `<div class="text-[10.5px] text-rose-600 truncate" title="${esc(nm)}">− ${esc(nm)}</div>`).join('');
+                                      return `<div class="text-[10.5px]">
+                                        <div class="text-slate-600 font-medium">${esc(friendlyFolderLabel(fc.key))}: <span class="tabular-nums text-slate-400">${fc.prevCount} → ${fc.newCount}</span> <span class="${fDelta > 0 ? 'text-emerald-700' : 'text-rose-600'} font-semibold">(${fSign})</span></div>
+                                        ${added}${removed}
+                                      </div>`;
+                                    })
+                                    .join('')}
+                                </div>`
+                              : '';
+                            return `<div class="px-3 py-2 hover:bg-slate-50/70 transition-colors">
+                              <div class="flex items-start justify-between gap-2">
+                                <div class="min-w-0">
+                                  <div class="flex items-center gap-1.5 flex-wrap">
+                                    <span class="text-[10.5px] font-bold text-blue-700 tabular-nums">${esc(c.codigo || c.id_unico)}</span>
+                                    ${c.seccion ? `<span class="text-[10px] text-slate-400">Sec. ${esc(c.seccion)}</span>` : ''}
+                                    <span class="text-[11.5px] font-medium text-slate-800 truncate">${esc(c.curso || '')}</span>
+                                  </div>
+                                </div>
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                  <span class="text-[11px] text-slate-500 tabular-nums">${c.prevFiles} → <strong class="text-slate-800">${c.newFiles}</strong></span>
+                                  ${dcBadge}
+                                  <button type="button" onclick="openCourseFromSyncHistory('${esc(c.id_unico)}','${esc(item.semestre || '')}')" class="text-[10.5px] font-semibold text-blue-600 hover:underline cursor-pointer ml-0.5">Ver →</button>
+                                </div>
                               </div>
-                              ${c.docente ? `<div class="text-[10.5px] text-slate-400 truncate mt-0.5">${esc(c.docente)}</div>` : ''}
+                              ${foldersHtml}
+                            </div>`;
+                          })
+                          .join('');
+                        return `<div class="rounded-xl border border-slate-200/80 bg-white overflow-hidden">
+                          <div class="px-3 py-2 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-2 min-w-0">
+                              <div class="w-7 h-7 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 font-bold text-[10px] flex items-center justify-center shrink-0">${initials(tg.docente)}</div>
+                              <div class="min-w-0">
+                                <div class="text-[11.5px] font-semibold text-slate-800 truncate">${esc(tg.docente)}</div>
+                                <div class="text-[10px] text-slate-400">${tg.courses.length} curso${tg.courses.length > 1 ? 's' : ''} modificado${tg.courses.length > 1 ? 's' : ''} · ${tg.prevFiles} → ${tg.newFiles} arch.</div>
+                              </div>
                             </div>
-                            <div class="flex items-center gap-2 shrink-0">
-                              <span class="text-[11px] text-slate-500 tabular-nums">${c.prevFiles} → <strong class="text-slate-800">${c.newFiles}</strong></span>
-                              ${dcBadge}
-                              <button type="button" onclick="openCourseFromSyncHistory('${esc(c.id_unico)}','${esc(item.semestre || '')}')" class="text-[10.5px] font-semibold text-blue-600 hover:underline cursor-pointer">Ver →</button>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                              ${tdBadge}
                             </div>
                           </div>
-                          ${foldersHtml}
+                          <div class="divide-y divide-slate-100">${tRows}</div>
                         </div>`;
                       })
                       .join('')}
@@ -4391,7 +4459,7 @@ function renderSyncDriveHistoryDrawer() {
           </div>`
         : hasExactPrev
         ? `<div class="text-[11px] text-slate-400 px-1">Todos los cursos mantuvieron el mismo conteo de archivos respecto a la lectura anterior.</div>`
-        : '';
+        : `<div class="text-[10.5px] text-slate-400 px-1">Registro anterior a la activación del desglose por docente/curso. Las próximas sincronizaciones mostrarán cada docente, curso, carpeta y archivo modificado.</div>`;
 
       return `
         <article class="rounded-2xl border border-slate-200/85 bg-white p-3.5 space-y-2.5 shadow-2xs">
