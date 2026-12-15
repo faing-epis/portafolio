@@ -4168,7 +4168,10 @@ let syncHistoryState = { items: [], driveEvents: [], activeSem: 'ALL', expandedI
 
 function friendlyFolderLabel(key) {
   const found = (st.auditCatalog || []).find((c) => c.key === key);
-  if (found) return found.label || found.nombre || key;
+  if (found) {
+    const title = found.etiqueta || found.label || found.nombre || key;
+    return found.categoria ? `${found.categoria} · ${title}` : title;
+  }
   return String(key || '').replace(/^url_/, '').replace(/_/g, ' ');
 }
 
