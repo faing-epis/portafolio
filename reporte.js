@@ -3961,6 +3961,33 @@ window.openSyncDriveSemesterModal = async () => {
     }
   });
 
+  // Instantánea previa de cada curso antes de sincronizar para calcular el contraste exacto (antes vs. después)
+  const prevById = {};
+  syncable.forEach((row) => {
+    const c = row.carpetas || {};
+    let pf = 0;
+    let pFolders = 0;
+    Object.values(c).forEach((entry) => {
+      const cnt = Number(entry?.count || 0);
+      if (cnt > 0) {
+        pf += cnt;
+        pFolders++;
+      }
+    });
+    prevById[row.id_unico] = {
+      codigo: row.codigo || '',
+      curso: row.curso || '',
+      seccion: row.seccion || '',
+      docente: row.docente || '',
+      prevFiles: pf,
+      prevFolders: pFolders
+    };
+  });
+
+  let prevTotalFiles = 0;
+  let totalChangedCourses = 0;
+  const changedCourses = [];
+
   setTopLoading(true);
   try {
     for (let i = 0; i < syncable.length; i += BATCH_SIZE) {
@@ -3973,7 +4000,7 @@ window.openSyncDriveSemesterModal = async () => {
       const res = await fetch('/api/admin/sync-drive-counts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ semestre: sem, idUnicos: batch.map((x) => x.id_unico) })
+        body: JSON.stringify({ semestre: sem, isBatch: true, idUnicos: batch.map((x) => x.id_unico) })
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
@@ -3985,7 +4012,34 @@ window.openSyncDriveSemesterModal = async () => {
         (json.results || []).forEach((r) => {
           if (r.updated) {
             updatedCount++;
-            totalFilesFound += Number(r.totalFiles || 0);
+            const snap = prevById[r.idUnico] || { codigo: r.codigo || '', curso: r.curso || '', seccion: r.seccion || '', docente: r.docente || '', prevFiles: 0, prevFolders: 0 };
+            const pFiles = typeof r.prevFiles === 'number' ? r.prevFiles : snap.prevFiles;
+            const nFiles = Number(r.totalFiles || 0);
+            const pFold = typeof r.prevFoldersWithFiles === 'number' ? r.prevFoldersWithFiles : snap.prevFolders;
+            const nFold = Number(r.foldersWithFiles || 0);
+            const dFiles = nFiles - pFiles;
+            const dFold = nFold - pFold;
+
+            prevTotalFiles += pFiles;
+            totalFilesFound += nFiles;
+
+            const hasChange = dFiles !== 0 || dFold !== 0 || (Array.isArray(r.folderChanges) && r.folderChanges.length > 0);
+            if (hasChange) {
+              totalChangedCourses++;
+              changedCourses.push({
+                id_unico: r.idUnico,
+                codigo: r.codigo || snap.codigo,
+                curso: r.curso || snap.curso,
+                seccion: r.seccion || snap.seccion,
+                docente: r.docente || snap.docente,
+                prevFiles: pFiles,
+                newFiles: nFiles,
+                deltaFiles: dFiles,
+                prevFolders: pFold,
+                newFolders: nFold,
+                folderChanges: Array.isArray(r.folderChanges) ? r.folderChanges.slice(0, 12) : []
+              });
+            }
           } else {
             errorCount++;
           }
@@ -3998,11 +4052,17 @@ window.openSyncDriveSemesterModal = async () => {
       const metaEl = document.getElementById('syncDriveMeta');
       if (barEl) barEl.style.width = `${pct}%`;
       if (metaEl) {
-        metaEl.innerHTML = `<span>${processed} / ${syncable.length} cursos (${pct}%)</span><span>${totalFilesFound} archivo(s) detectados</span>`;
+        const diffSoFar = totalFilesFound - prevTotalFiles;
+        const diffLabel = diffSoFar > 0 ? ` (+${diffSoFar})` : diffSoFar < 0 ? ` (${diffSoFar})` : '';
+        metaEl.innerHTML = `<span>${processed} / ${syncable.length} cursos (${pct}%)</span><span>${totalFilesFound} archivo(s)${diffLabel}</span>`;
       }
     }
 
+    changedCourses.sort((a, b) => Math.abs(b.deltaFiles) - Math.abs(a.deltaFiles) || compareValues(a.codigo, b.codigo, 'asc'));
+    const totalDeltaFiles = totalFilesFound - prevTotalFiles;
+
     if (updatedCount > 0) {
+      const deltaTxt = totalDeltaFiles > 0 ? ` (+${totalDeltaFiles} nuevos)` : totalDeltaFiles < 0 ? ` (${totalDeltaFiles})` : ' (sin cambios)';
       try {
         await fetch('/api/admin/sync-drive-counts', {
           method: 'POST',
@@ -4010,8 +4070,17 @@ window.openSyncDriveSemesterModal = async () => {
           body: JSON.stringify({
             semestre: sem,
             logOnly: true,
-            summaryText: `Sincronizó Drive en tiempo real (${sem}): ${updatedCount} curso(s) · ${totalFilesFound} archivo(s) detectados`,
-            detalle: { updatedCount, totalFilesFound, errorCount, stoppedEarly: stopRequested }
+            summaryText: `Sincronizó Drive (${sem}): ${prevTotalFiles} → ${totalFilesFound} archivo(s)${deltaTxt} · ${totalChangedCourses} curso(s) con cambios`,
+            detalle: {
+              updatedCount,
+              prevTotalFiles,
+              totalFilesFound,
+              deltaFiles: totalDeltaFiles,
+              changedCount: totalChangedCourses,
+              changedCourses: changedCourses.slice(0, 60),
+              errorCount,
+              stoppedEarly: stopRequested
+            }
           })
         });
       } catch {}
@@ -4020,22 +4089,332 @@ window.openSyncDriveSemesterModal = async () => {
     st.auditRowsLoadedSem = null;
     await loadDetailedAuditData();
 
-    Swal.fire({
+    const deltaBadge =
+      totalDeltaFiles > 0
+        ? `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">+${totalDeltaFiles} archivo(s)</span>`
+        : totalDeltaFiles < 0
+        ? `<span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-bold">${totalDeltaFiles} archivo(s)</span>`
+        : `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 font-semibold">Sin cambios (0)</span>`;
+
+    const doneRes = await Swal.fire({
       icon: errorCount && !updatedCount ? 'error' : 'success',
       title: stopRequested ? 'Sincronización detenida' : 'Sincronización completada',
-      html: `<div class="text-xs text-slate-600 space-y-1.5">
-        <div><strong>${updatedCount}</strong> de <strong>${syncable.length}</strong> curso(s) actualizados desde Google Drive en tiempo real.</div>
-        <div>Total de evidencias detectadas: <strong class="text-teal-700">${totalFilesFound} archivo(s)</strong>.</div>
+      width: 500,
+      html: `<div class="text-xs text-slate-600 space-y-2.5">
+        <div><strong>${updatedCount}</strong> de <strong>${syncable.length}</strong> curso(s) escaneados en tiempo real (${esc(sem)}).</div>
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 flex items-center justify-between gap-2">
+          <div class="text-left">
+            <div class="text-[10px] font-semibold text-slate-400 uppercase">Contraste de archivos</div>
+            <div class="text-sm font-bold text-slate-800 tabular-nums mt-0.5">${prevTotalFiles.toLocaleString('es-PE')} → ${totalFilesFound.toLocaleString('es-PE')}</div>
+          </div>
+          ${deltaBadge}
+        </div>
+        <div class="text-[11px] text-slate-500">Cursos con cambios detectados: <strong class="text-slate-800">${totalChangedCourses}</strong></div>
         ${errorCount ? `<div class="text-amber-700">${errorCount} curso(s) omitidos o con error de acceso en Drive.</div>` : ''}
       </div>`,
-      confirmButtonColor: '#1D4ED8'
+      showCancelButton: true,
+      confirmButtonText: 'Ver historial y cambios',
+      cancelButtonText: 'Cerrar',
+      confirmButtonColor: '#0F766E'
     });
+    if (doneRes.isConfirmed) {
+      openSyncDriveHistoryDrawer(sem);
+    }
   } catch (err) {
     Swal.fire({ icon: 'error', title: 'No se pudo completar', text: err.message });
   } finally {
     setTopLoading(false);
   }
 };
+
+// ---- HISTORIAL DE SINCRONIZACIONES DE DRIVE (CON CONTRASTE) ----
+let syncHistoryState = { items: [], activeSem: 'ALL', expandedIds: {} };
+
+function friendlyFolderLabel(key) {
+  const found = (st.auditCatalog || []).find((c) => c.key === key);
+  if (found) return found.label || found.nombre || key;
+  return String(key || '').replace(/^url_/, '').replace(/_/g, ' ');
+}
+
+window.openSyncDriveHistoryDrawer = async (initialSem = null) => {
+  document.getElementById('drawerFilterRow').classList.add('hidden');
+  document.getElementById('drawerTitle').textContent = 'Historial de Sincronizaciones Drive';
+  document.getElementById('drawerSubtitle').textContent = 'Registro cronológico y contraste de cambios detectados en cada sincronización';
+  document.getElementById('drawerBody').innerHTML = `
+    <div class="py-16 flex flex-col items-center justify-center gap-3 text-xs text-slate-500">
+      <div class="w-8 h-8 rounded-full border-2 border-teal-200 border-t-teal-600 animate-spin"></div>
+      <span>Cargando historial de sincronizaciones...</span>
+    </div>`;
+  showAdminSlideDrawer();
+
+  setTopLoading(true);
+  try {
+    let rawItems = [];
+    const res = await fetch('/api/admin/sync-history?limit=100');
+    const json = await res.json();
+    if (res.ok && json.success && Array.isArray(json.items)) {
+      rawItems = json.items;
+    } else if (res.status === 404 && String(json?.message || '').toLowerCase().includes('ruta')) {
+      // Fallback automático si Apps Script aún no tiene /api/admin/sync-history
+      const hRes = await fetch('/api/admin/history?categoria=drive&limit=300').then((r) => r.json());
+      rawItems = (hRes?.events || []).filter((ev) => ev.accion === 'sync_drive_lote' || ev.accion === 'sync_drive_curso');
+    } else {
+      throw new Error(json?.message || 'No se pudo cargar el historial de sincronizaciones.');
+    }
+
+    // Limpiar entradas huérfanas antiguas de sync_drive_curso emitidas justo 1-5s antes de un sync_drive_lote del mismo semestre
+    const loteTimes = rawItems
+      .filter((x) => x.accion === 'sync_drive_lote')
+      .map((x) => ({ sem: x.semestre || '', ms: new Date(x.created_at).getTime() }));
+    const cleaned = rawItems.filter((item) => {
+      if (item.accion !== 'sync_drive_curso') return true;
+      const ms = new Date(item.created_at).getTime();
+      return !loteTimes.some((lt) => lt.sem === (item.semestre || '') && Math.abs(lt.ms - ms) <= 6000);
+    });
+
+    // Calcular contraste entre sincronizaciones completas sucesivas del mismo semestre cuando el registro antiguo no traía prevTotalFiles
+    const bySemLotes = {};
+    cleaned.forEach((it) => {
+      if (it.accion === 'sync_drive_lote') {
+        const s = it.semestre || 'Sin semestre';
+        if (!bySemLotes[s]) bySemLotes[s] = [];
+        bySemLotes[s].push(it);
+      }
+    });
+    Object.values(bySemLotes).forEach((arr) => {
+      for (let i = 0; i < arr.length; i++) {
+        const cur = arr[i];
+        const prev = arr[i + 1] || null; // ordenado desc
+        const d = cur.detalle && typeof cur.detalle === 'object' ? cur.detalle : {};
+        if (typeof d.prevTotalFiles !== 'number' && prev) {
+          const pd = prev.detalle && typeof prev.detalle === 'object' ? prev.detalle : {};
+          if (typeof pd.totalFilesFound === 'number' && typeof d.totalFilesFound === 'number') {
+            cur._inferredPrevFiles = pd.totalFilesFound;
+            cur._inferredDeltaFiles = d.totalFilesFound - pd.totalFilesFound;
+            cur._inferredPrevAt = prev.created_at;
+          }
+        }
+      }
+    });
+
+    syncHistoryState = {
+      items: cleaned,
+      activeSem: initialSem || 'ALL',
+      expandedIds: cleaned[0] ? { [cleaned[0].id]: true } : {}
+    };
+    renderSyncDriveHistoryDrawer();
+  } catch (err) {
+    document.getElementById('drawerBody').innerHTML = `<div class="p-6 text-center text-xs text-rose-600">${esc(err.message)}</div>`;
+  } finally {
+    setTopLoading(false);
+  }
+};
+
+window.setSyncHistorySemFilter = (sem) => {
+  syncHistoryState.activeSem = sem || 'ALL';
+  renderSyncDriveHistoryDrawer();
+};
+
+window.toggleSyncHistoryCard = (id) => {
+  syncHistoryState.expandedIds[id] = !syncHistoryState.expandedIds[id];
+  renderSyncDriveHistoryDrawer();
+};
+
+window.openCourseFromSyncHistory = async (idUnico, sem) => {
+  if (sem && semesterSel.value !== sem) {
+    semesterSel.value = sem;
+    st.auditRowsLoadedSem = null;
+  }
+  if (!st.auditRows.length || st.auditRowsLoadedSem !== semesterSel.value) {
+    await loadDetailedAuditData();
+  }
+  window.openEvidenceDrawer(idUnico, null, null);
+};
+
+function renderSyncDriveHistoryDrawer() {
+  const { items, activeSem, expandedIds } = syncHistoryState;
+  const semList = [...new Set(items.map((x) => x.semestre).filter(Boolean))].sort((a, b) => compareValues(a, b, 'desc'));
+  const filtered = activeSem === 'ALL' ? items : items.filter((x) => x.semestre === activeSem);
+
+  const loteCount = filtered.filter((x) => x.accion === 'sync_drive_lote').length;
+  const singleCount = filtered.length - loteCount;
+  const latest = filtered[0] || null;
+  const latestDt = latest ? formatLimaDateTime(latest.created_at) : null;
+
+  const topHtml = `
+    <div class="space-y-3">
+      <div class="grid grid-cols-3 gap-2.5">
+        <div class="rounded-xl bg-white border border-slate-200/80 px-3.5 py-2.5">
+          <div class="text-[10px] font-medium text-slate-400 uppercase tracking-wide">Sincronizaciones</div>
+          <div class="text-lg font-bold text-slate-800 tabular-nums mt-0.5">${filtered.length}</div>
+        </div>
+        <div class="rounded-xl bg-white border border-slate-200/80 px-3.5 py-2.5">
+          <div class="text-[10px] font-medium text-slate-400 uppercase tracking-wide">Completas / Curso</div>
+          <div class="text-lg font-bold text-slate-800 tabular-nums mt-0.5">${loteCount} <span class="text-xs font-normal text-slate-400">/ ${singleCount}</span></div>
+        </div>
+        <div class="rounded-xl bg-gradient-to-br from-teal-50/60 to-blue-50/40 border border-teal-200/70 px-3.5 py-2.5">
+          <div class="text-[10px] font-semibold text-teal-800/80 uppercase tracking-wide">Última lectura</div>
+          <div class="text-xs font-bold text-teal-900 mt-1 leading-tight">${latestDt ? `${esc(latestDt.fecha)}<span class="block text-[10.5px] font-medium text-teal-700">${esc(latestDt.hora)}</span>` : '—'}</div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="inline-flex flex-wrap items-center gap-1 bg-slate-100/90 p-1 rounded-xl border border-slate-200/60">
+          <button type="button" onclick="setSyncHistorySemFilter('ALL')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+            activeSem === 'ALL' ? 'bg-white text-teal-800 ring-1 ring-teal-200 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+          }">Todos (${items.length})</button>
+          ${semList
+            .map((s) => {
+              const cnt = items.filter((x) => x.semestre === s).length;
+              return `<button type="button" onclick="setSyncHistorySemFilter('${esc(s)}')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold tabular-nums transition-all cursor-pointer ${
+                activeSem === s ? 'bg-white text-teal-800 ring-1 ring-teal-200 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+              }">${esc(s)} <span class="text-slate-400 font-medium">${cnt}</span></button>`;
+            })
+            .join('')}
+        </div>
+        <button type="button" onclick="openSyncDriveSemesterModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-[11px] font-semibold transition-colors cursor-pointer">
+          🔄 Nueva sync
+        </button>
+      </div>
+    </div>`;
+
+  if (!filtered.length) {
+    document.getElementById('drawerBody').innerHTML = `<div class="space-y-4">${topHtml}<div class="rounded-2xl border border-slate-200/80 bg-white p-8 text-center text-xs text-slate-500">Aún no hay sincronizaciones registradas para este filtro.</div></div>`;
+    return;
+  }
+
+  const cardsHtml = filtered
+    .map((item) => {
+      const d = item.detalle && typeof item.detalle === 'object' ? item.detalle : {};
+      const dt = formatLimaDateTime(item.created_at);
+      const isLote = item.accion === 'sync_drive_lote';
+      const newFiles = typeof d.totalFilesFound === 'number' ? d.totalFilesFound : typeof d.totalFiles === 'number' ? d.totalFiles : null;
+      const hasExactPrev = typeof d.prevTotalFiles === 'number';
+      const prevFiles = hasExactPrev ? d.prevTotalFiles : typeof item._inferredPrevFiles === 'number' ? item._inferredPrevFiles : null;
+      const deltaFiles = hasExactPrev ? Number(d.deltaFiles || 0) : typeof item._inferredDeltaFiles === 'number' ? item._inferredDeltaFiles : null;
+      const changedList = Array.isArray(d.changedCourses) ? d.changedCourses : [];
+      const changedCount = typeof d.changedCount === 'number' ? d.changedCount : changedList.length;
+      const isOpen = Boolean(expandedIds[item.id]);
+
+      let deltaChip = '';
+      if (deltaFiles !== null) {
+        if (deltaFiles > 0) {
+          deltaChip = `<span class="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold tabular-nums">+${deltaFiles.toLocaleString('es-PE')} archivo(s)</span>`;
+        } else if (deltaFiles < 0) {
+          deltaChip = `<span class="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold tabular-nums">${deltaFiles.toLocaleString('es-PE')} archivo(s)</span>`;
+        } else {
+          deltaChip = `<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-semibold">Sin cambios (0)</span>`;
+        }
+      } else {
+        deltaChip = `<span class="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 text-[10.5px] font-semibold">Lectura base</span>`;
+      }
+
+      const contrastRow =
+        newFiles !== null
+          ? `<div class="rounded-xl bg-slate-50/90 border border-slate-200/70 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div class="space-y-0.5">
+                <div class="text-[10px] font-semibold text-slate-400 uppercase tracking-wide">${
+                  hasExactPrev
+                    ? 'Contraste exacto (antes → después)'
+                    : prevFiles !== null
+                    ? 'Contraste vs. sincronización anterior del semestre'
+                    : 'Total detectado en Google Drive'
+                }</div>
+                <div class="text-sm font-bold text-slate-800 tabular-nums">
+                  ${prevFiles !== null ? `${prevFiles.toLocaleString('es-PE')} <span class="text-slate-400 font-normal mx-1">→</span> ` : ''}${newFiles.toLocaleString('es-PE')} <span class="text-xs font-medium text-slate-500">archivos</span>
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                ${deltaChip}
+                ${typeof d.updatedCount === 'number' && isLote ? `<span class="px-2 py-0.5 rounded-full bg-white text-slate-600 border border-slate-200 text-[10.5px] font-semibold tabular-nums">${d.updatedCount} cursos</span>` : ''}
+              </div>
+            </div>`
+          : '';
+
+      const changesDetailHtml = changedList.length
+        ? `<div class="pt-1">
+            <button type="button" onclick="toggleSyncHistoryCard('${item.id}')" class="w-full flex items-center justify-between px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200/80 text-[11px] font-semibold text-slate-700 transition-colors cursor-pointer">
+              <span>${isOpen ? '▾' : '▸'} Ver cambios detectados en ${changedCount} curso(s)</span>
+              <span class="text-[10px] text-slate-400">${isOpen ? 'Ocultar' : 'Desplegar'}</span>
+            </button>
+            ${
+              isOpen
+                ? `<div class="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200/80 bg-white overflow-hidden">
+                    ${changedList
+                      .map((c) => {
+                        const dc = Number(c.deltaFiles || 0);
+                        const dcBadge =
+                          dc > 0
+                            ? `<span class="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[10.5px] font-bold tabular-nums">+${dc}</span>`
+                            : dc < 0
+                            ? `<span class="px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200/80 text-[10.5px] font-bold tabular-nums">${dc}</span>`
+                            : `<span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10.5px] font-semibold">±0</span>`;
+                        const foldersHtml = (c.folderChanges || []).length
+                          ? `<div class="mt-1.5 space-y-1 pl-2 border-l-2 border-slate-200">
+                              ${c.folderChanges
+                                .map((fc) => {
+                                  const fDelta = Number(fc.delta || 0);
+                                  const fSign = fDelta > 0 ? `+${fDelta}` : `${fDelta}`;
+                                  const added = (fc.addedNames || []).map((nm) => `<div class="text-[10.5px] text-emerald-700 truncate" title="${esc(nm)}">+ ${esc(nm)}</div>`).join('');
+                                  const removed = (fc.removedNames || []).map((nm) => `<div class="text-[10.5px] text-rose-600 truncate" title="${esc(nm)}">− ${esc(nm)}</div>`).join('');
+                                  return `<div class="text-[10.5px]">
+                                    <div class="text-slate-600 font-medium">${esc(friendlyFolderLabel(fc.key))}: <span class="tabular-nums text-slate-400">${fc.prevCount} → ${fc.newCount}</span> <span class="${fDelta > 0 ? 'text-emerald-700' : 'text-rose-600'} font-semibold">(${fSign})</span></div>
+                                    ${added}${removed}
+                                  </div>`;
+                                })
+                                .join('')}
+                            </div>`
+                          : '';
+                        return `<div class="px-3 py-2.5 hover:bg-slate-50/70 transition-colors">
+                          <div class="flex items-start justify-between gap-2">
+                            <div class="min-w-0">
+                              <div class="flex items-center gap-1.5 flex-wrap">
+                                <span class="text-[11px] font-bold text-blue-700 tabular-nums">${esc(c.codigo || c.id_unico)}</span>
+                                ${c.seccion ? `<span class="text-[10.5px] text-slate-400">Sec. ${esc(c.seccion)}</span>` : ''}
+                                <span class="text-[11.5px] font-semibold text-slate-800 truncate">${esc(c.curso || '')}</span>
+                              </div>
+                              ${c.docente ? `<div class="text-[10.5px] text-slate-400 truncate mt-0.5">${esc(c.docente)}</div>` : ''}
+                            </div>
+                            <div class="flex items-center gap-2 shrink-0">
+                              <span class="text-[11px] text-slate-500 tabular-nums">${c.prevFiles} → <strong class="text-slate-800">${c.newFiles}</strong></span>
+                              ${dcBadge}
+                              <button type="button" onclick="openCourseFromSyncHistory('${esc(c.id_unico)}','${esc(item.semestre || '')}')" class="text-[10.5px] font-semibold text-blue-600 hover:underline cursor-pointer">Ver →</button>
+                            </div>
+                          </div>
+                          ${foldersHtml}
+                        </div>`;
+                      })
+                      .join('')}
+                  </div>`
+                : ''
+            }
+          </div>`
+        : hasExactPrev
+        ? `<div class="text-[11px] text-slate-400 px-1">Todos los cursos mantuvieron el mismo conteo de archivos respecto a la lectura anterior.</div>`
+        : '';
+
+      return `
+        <article class="rounded-2xl border border-slate-200/85 bg-white p-3.5 space-y-2.5 shadow-2xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              ${item.semestre ? `<span class="px-2 py-0.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200/70 text-[10.5px] font-bold tabular-nums">${esc(item.semestre)}</span>` : ''}
+              <span class="px-2 py-0.5 rounded-lg ${isLote ? 'bg-teal-50 text-teal-800 border border-teal-200/80' : 'bg-slate-100 text-slate-700 border border-slate-200'} text-[10.5px] font-semibold">${isLote ? 'Semestre completo' : 'Curso individual · ' + esc(item.entidad_id || '')}</span>
+              ${d.stoppedEarly ? '<span class="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-semibold">Detenida antes</span>' : ''}
+            </div>
+            <div class="text-[11px] text-slate-400 tabular-nums">${esc(dt.fecha)}${dt.hora ? ' · ' + esc(dt.hora) : ''}</div>
+          </div>
+          ${contrastRow}
+          ${changesDetailHtml}
+          <div class="flex items-center justify-between text-[10.5px] text-slate-400 pt-0.5">
+            <span>Ejecutado por ${esc(item.actor_nombre || 'Administrador')}</span>
+            ${d.errorCount ? `<span class="text-amber-600 font-medium">${d.errorCount} omitido(s)</span>` : ''}
+          </div>
+        </article>`;
+    })
+    .join('');
+
+  document.getElementById('drawerBody').innerHTML = `<div class="space-y-4">${topHtml}<div class="space-y-3">${cardsHtml}</div></div>`;
+}
 
 // ---- REPORTE MULTI-SEMESTRE POR DOCENTE ----
 let teacherReportState = { teacherName: '', details: null, semesters: [], activeSem: 'ALL' };
