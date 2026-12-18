@@ -5270,53 +5270,77 @@ window.renderGeneratedReportsView = () => {
   const countEl = document.getElementById('genRepCountLabel');
   if (!bodyEl) return;
 
+  const typeF = document.getElementById('genRepTypeSelect')?.value || '';
+  const q = (document.getElementById('genRepSearch')?.value || '').trim().toLowerCase();
+  const visible = getFilteredGeneratedReports();
+
+  // KPIs dinámicos según el tipo y búsqueda activos (para que al elegir "Prueba de Entrada" muestre sus 52, sus completados/pendientes y su plantilla/carpeta)
+  const scopedRows = allRows.filter((r) => {
+    if (typeF && r.reportType !== typeF) return false;
+    if (q) {
+      const hay = `${r.typeLabel || ''} ${r.codigo_curso || ''} ${r.nombre_curso || ''} ${r.seccion || ''} ${r.docente_nombre || ''} ${r.estado_informe || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
   const totalAll = allRows.length;
-  const compAll = allRows.filter((r) => r.estado_informe === 'Completado').length;
-  const pendAll = totalAll - compAll;
+  const scopeTotal = scopedRows.length;
+  const scopeComp = scopedRows.filter((r) => r.estado_informe === 'Completado').length;
+  const scopePend = scopeTotal - scopeComp;
+  const scopeRegen = scopedRows.filter((r) => Boolean(r.regenerated_at)).length;
+  const typeMeta = typeF ? GEN_REP_TYPE_META[typeF] : null;
+  const scopeTitle = typeMeta ? `${typeMeta.label} (${st.genReports.semestre || ''})` : `Informes en ${st.genReports.semestre || ''}`;
+
   const tpl = st.genReports.templates || {};
   const df = { ...DEFAULT_REPORT_DEST_FOLDERS, ...(st.genReports.destinationFolders || {}) };
 
+  const activeGroupKey = !typeF ? 'all' : typeF === 'entryTest' ? 'entryTest' : typeF === 'finalReport' ? 'finalReport' : 'portfolio';
+
   if (kpiEl) {
+    const showEntrada = activeGroupKey === 'all' || activeGroupKey === 'entryTest';
+    const showPort = activeGroupKey === 'all' || activeGroupKey === 'portfolio';
+    const showFinal = activeGroupKey === 'all' || activeGroupKey === 'finalReport';
+
     const tplLinks = [
-      tpl.entryTest ? `<a href="${esc(tpl.entryTest)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-[10.5px] font-semibold">Entrada ↗</a>` : '',
-      tpl.portfolio ? `<a href="${esc(tpl.portfolio)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200/80 text-[10.5px] font-semibold">Portafolio ↗</a>` : '',
-      tpl.finalReport ? `<a href="${esc(tpl.finalReport)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[10.5px] font-semibold">Final ↗</a>` : ''
+      showEntrada && tpl.entryTest ? `<a href="${esc(tpl.entryTest)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-[10.5px] font-semibold">${activeGroupKey === 'entryTest' ? 'Plantilla Entrada ↗' : 'Entrada ↗'}</a>` : '',
+      showPort && tpl.portfolio ? `<a href="${esc(tpl.portfolio)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200/80 text-[10.5px] font-semibold">${activeGroupKey === 'portfolio' ? 'Plantilla Portafolio ↗' : 'Portafolio ↗'}</a>` : '',
+      showFinal && tpl.finalReport ? `<a href="${esc(tpl.finalReport)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[10.5px] font-semibold">${activeGroupKey === 'finalReport' ? 'Plantilla Informe Final ↗' : 'Final ↗'}</a>` : ''
     ].filter(Boolean).join('');
 
     const destLinks = [
-      df.entryTest ? `<a href="${esc(df.entryTest)}" target="_blank" rel="noopener" title="Abrir carpeta Drive donde se guardan los informes de Prueba de Entrada" class="px-2 py-0.5 rounded-lg bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 text-[10.5px] font-semibold">📁 Entrada ↗</a>` : '',
-      df.portfolio ? `<a href="${esc(df.portfolio)}" target="_blank" rel="noopener" title="Abrir carpeta Drive donde se guardan los informes de Portafolio" class="px-2 py-0.5 rounded-lg bg-slate-50 hover:bg-teal-50 text-slate-700 hover:text-teal-800 border border-slate-200 text-[10.5px] font-semibold">📁 Portafolio ↗</a>` : '',
-      df.finalReport ? `<a href="${esc(df.finalReport)}" target="_blank" rel="noopener" title="Abrir carpeta Drive donde se guardan los Informes Finales" class="px-2 py-0.5 rounded-lg bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200 text-[10.5px] font-semibold">📁 Final ↗</a>` : ''
+      showEntrada && df.entryTest ? `<a href="${esc(df.entryTest)}" target="_blank" rel="noopener" title="Abrir carpeta Drive donde se guardan los informes de Prueba de Entrada" class="px-2 py-0.5 rounded-lg bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 text-[10.5px] font-semibold">📁 ${activeGroupKey === 'entryTest' ? 'Carpeta Entrada ↗' : 'Entrada ↗'}</a>` : '',
+      showPort && df.portfolio ? `<a href="${esc(df.portfolio)}" target="_blank" rel="noopener" title="Abrir carpeta Drive donde se guardan los informes de Portafolio" class="px-2 py-0.5 rounded-lg bg-slate-50 hover:bg-teal-50 text-slate-700 hover:text-teal-800 border border-slate-200 text-[10.5px] font-semibold">📁 ${activeGroupKey === 'portfolio' ? 'Carpeta Portafolio ↗' : 'Portafolio ↗'}</a>` : '',
+      showFinal && df.finalReport ? `<a href="${esc(df.finalReport)}" target="_blank" rel="noopener" title="Abrir carpeta Drive donde se guardan los Informes Finales" class="px-2 py-0.5 rounded-lg bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200 text-[10.5px] font-semibold">📁 ${activeGroupKey === 'finalReport' ? 'Carpeta Final ↗' : 'Final ↗'}</a>` : ''
     ].filter(Boolean).join('');
 
     kpiEl.innerHTML = `
       <div class="bg-white rounded-2xl border border-slate-200/80 p-4 flex items-center justify-between gap-3">
         <div>
-          <div class="text-[11px] font-medium text-slate-500">Informes en ${esc(st.genReports.semestre || '')}</div>
-          <div class="text-xl font-bold text-slate-900 mt-0.5 tabular-nums">${totalAll} <span class="text-xs font-medium text-slate-400">generados</span></div>
+          <div class="text-[11px] font-medium text-slate-500">${esc(scopeTitle)}</div>
+          <div class="text-xl font-bold text-slate-900 mt-0.5 tabular-nums">${scopeTotal} <span class="text-xs font-medium text-slate-400">${typeF || q ? `de ${totalAll} totales` : 'generados'}</span></div>
         </div>
-        <span class="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 text-[11px] font-semibold">Con datos</span>
+        <span class="px-2.5 py-1 rounded-full ${scopeRegen > 0 ? 'bg-teal-50 text-teal-800 border-teal-200' : 'bg-blue-50 text-blue-700 border-blue-200/80'} border text-[11px] font-semibold tabular-nums">${scopeRegen > 0 ? `✓ ${scopeRegen} reg.` : 'Con datos'}</span>
       </div>
       <div class="bg-white rounded-2xl border border-slate-200/80 p-4 flex items-center justify-between gap-3">
         <div>
           <div class="text-[11px] font-medium text-slate-500">Completados / Pendientes</div>
-          <div class="text-xl font-bold text-emerald-700 mt-0.5 tabular-nums">${compAll} <span class="text-xs font-medium text-amber-700">/ ${pendAll} pend.</span></div>
+          <div class="text-xl font-bold text-emerald-700 mt-0.5 tabular-nums">${scopeComp} <span class="text-xs font-medium ${scopePend > 0 ? 'text-amber-700' : 'text-slate-400'}">/ ${scopePend} pend.</span></div>
         </div>
-        <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[11px] font-semibold">Estado</span>
+        <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[11px] font-semibold tabular-nums">${scopeTotal ? Math.round((scopeComp / scopeTotal) * 100) : 0}%</span>
       </div>
       <div class="bg-white rounded-2xl border border-slate-200/80 p-3.5 space-y-2">
         <div class="flex items-center justify-between gap-2 flex-wrap">
-          <span class="text-[10.5px] font-semibold text-slate-500">Plantillas:</span>
+          <span class="text-[10.5px] font-semibold text-slate-500">Plantilla${activeGroupKey === 'all' ? 's' : ''}:</span>
           <div class="flex flex-wrap items-center gap-1">${tplLinks || '<span class="text-[10.5px] text-slate-400">—</span>'}</div>
         </div>
         <div class="flex items-center justify-between gap-2 flex-wrap pt-1.5 border-t border-slate-100">
-          <span class="text-[10.5px] font-semibold text-slate-500">Carpetas Drive:</span>
+          <span class="text-[10.5px] font-semibold text-slate-500">Carpeta${activeGroupKey === 'all' ? 's' : ''} Drive:</span>
           <div class="flex flex-wrap items-center gap-1">${destLinks}</div>
         </div>
       </div>`;
   }
 
-  const visible = getFilteredGeneratedReports();
   const allVisibleSelected = visible.length > 0 && visible.every((r) => Boolean(st.genReports.selected[genRepKey(r)]));
 
   if (headEl) {
