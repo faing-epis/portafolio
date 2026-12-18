@@ -5070,6 +5070,24 @@ function getDestFolderForReportType(reportType) {
   return '';
 }
 
+const REGEN_LOCAL_KEY = 'epis_regenerated_reports_v1';
+
+function loadLocalRegenMap() {
+  try {
+    return JSON.parse(localStorage.getItem(REGEN_LOCAL_KEY) || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+
+function markReportRegeneratedLocal(reportType, idUnico, isoTs) {
+  try {
+    const map = loadLocalRegenMap();
+    map[`${reportType}::${idUnico}`] = isoTs || new Date().toISOString();
+    localStorage.setItem(REGEN_LOCAL_KEY, JSON.stringify(map));
+  } catch {}
+}
+
 function genRepKey(r) {
   return `${r.reportType}::${r.id_unico}`;
 }
@@ -5147,6 +5165,15 @@ window.loadGeneratedReportsAdmin = async (explicitSem = null) => {
       throw new Error(json?.message || 'No se pudo cargar los informes generados.');
     }
 
+    const localRegen = loadLocalRegenMap();
+    reports.forEach((r) => {
+      const k = genRepKey(r);
+      const localTs = localRegen[k] || null;
+      if (localTs && (!r.regenerated_at || new Date(localTs) > new Date(r.regenerated_at))) {
+        r.regenerated_at = localTs;
+      }
+    });
+
     st.genReports.semestre = targetSem;
     st.genReports.rows = reports;
     st.genReports.semestres = semestres;
@@ -5180,7 +5207,9 @@ function getFilteredGeneratedReports() {
 
   const filtered = rows.filter((r) => {
     if (typeF && r.reportType !== typeF) return false;
-    if (statusF !== 'all' && r.estado_informe !== statusF) return false;
+    if (statusF === 'regenerated' && !r.regenerated_at) return false;
+    if (statusF === 'not_regenerated' && r.regenerated_at) return false;
+    if ((statusF === 'Completado' || statusF === 'Pendiente') && r.estado_informe !== statusF) return false;
     if (q) {
       const hay = `${r.typeLabel || ''} ${r.codigo_curso || ''} ${r.nombre_curso || ''} ${r.seccion || ''} ${r.docente_nombre || ''} ${r.estado_informe || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -5322,9 +5351,10 @@ window.renderGeneratedReportsView = () => {
       const meta = GEN_REP_TYPE_META[r.reportType] || { short: r.typeLabel || r.reportType, badge: 'bg-slate-100 text-slate-700 border-slate-200' };
       const isComp = r.estado_informe === 'Completado';
       const dt = r.updated_at ? formatLimaDateTime(r.updated_at) : null;
+      const regenDt = r.regenerated_at ? formatLimaDateTime(r.regenerated_at) : null;
 
       return `
-        <tr class="hover:bg-slate-50/80 transition-colors">
+        <tr class="${r.regenerated_at ? 'bg-teal-50/25 hover:bg-teal-50/45' : 'hover:bg-slate-50/80'} transition-colors">
           <td class="py-3 pl-5 pr-2 text-center">
             <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleGenRepRowSelect('${safeKey}', this.checked)" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
           </td>
@@ -5345,10 +5375,15 @@ window.renderGeneratedReportsView = () => {
             </div>
           </td>
           <td class="py-3 px-3 text-center whitespace-nowrap">
-            <div class="inline-flex flex-col items-center gap-0.5">
+            <div class="inline-flex flex-col items-center gap-1">
               <span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${
                 isComp ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'
               }">${esc(r.estado_informe)}</span>
+              ${
+                regenDt
+                  ? `<span title="Regenerado desde plantilla el ${esc(regenDt.fecha)} ${esc(regenDt.hora)}" class="px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-[9.5px] font-bold">✓ Regenerado</span>`
+                  : ''
+              }
               ${r.hasFirma === false ? '<span class="text-[9.5px] text-rose-500 font-medium">Sin firma</span>' : ''}
             </div>
           </td>
@@ -5358,16 +5393,15 @@ window.renderGeneratedReportsView = () => {
           <td class="py-3 pl-3 pr-5 text-right whitespace-nowrap">
             <div class="inline-flex items-center justify-end gap-1.5">
               ${
-                getDestFolderForReportType(r.reportType)
-                  ? `<a href="${esc(getDestFolderForReportType(r.reportType))}" target="_blank" rel="noopener" title="Abrir carpeta en Google Drive donde se guarda este informe" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200 text-[11px] font-semibold transition-colors">📁 Drive ↗</a>`
-                  : ''
-              }
-              ${
                 r.drive_file_url
                   ? `<a href="${esc(r.drive_file_url)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-[11px] font-semibold transition-colors">📄 Ver Informe ↗</a>`
                   : '<span class="px-2 py-1 rounded-lg bg-slate-100 text-slate-400 text-[10.5px] font-medium">Sin archivo</span>'
               }
-              <button type="button" id="btnRegen_${esc(r.reportType)}_${esc(r.id_unico)}" onclick="regenerateSingleReportAdmin('${safeType}','${safeId}')" title="Crear nuevo archivo desde la plantilla actual reutilizando los datos y firma guardados (sin notificar al docente)" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-600 text-teal-800 hover:text-white border border-teal-200 hover:border-teal-600 text-[11px] font-semibold transition-colors cursor-pointer">🔄 Regenerar</button>
+              <button type="button" id="btnRegen_${esc(r.reportType)}_${esc(r.id_unico)}" onclick="regenerateSingleReportAdmin('${safeType}','${safeId}')" title="Crear nuevo archivo desde la plantilla actual reutilizando los datos y firma guardados (sin notificar al docente)" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg ${
+                regenDt
+                  ? 'bg-white hover:bg-teal-600 text-teal-700 hover:text-white border border-teal-200 hover:border-teal-600'
+                  : 'bg-teal-50 hover:bg-teal-600 text-teal-800 hover:text-white border border-teal-200 hover:border-teal-600'
+              } text-[11px] font-semibold transition-colors cursor-pointer">${regenDt ? '↻ Rehacer' : '🔄 Regenerar'}</button>
             </div>
           </td>
         </tr>`;
@@ -5424,10 +5458,13 @@ window.regenerateSingleReportAdmin = async (reportType, idUnico) => {
     const r0 = (json.results || [])[0];
     if (!r0 || !r0.updated) throw new Error(r0?.error || 'Error generando el nuevo archivo desde plantilla.');
 
+    const nowRegen = r0.updated_at || new Date().toISOString();
+    markReportRegeneratedLocal(reportType, idUnico, nowRegen);
     if (row) {
       row.drive_file_url = r0.drive_file_url;
       row.drive_file_id = r0.drive_file_id;
-      row.updated_at = r0.updated_at;
+      row.updated_at = nowRegen;
+      row.regenerated_at = nowRegen;
     }
     renderGeneratedReportsView();
 
@@ -5497,6 +5534,7 @@ window.regenerateReportsBatch = async (mode = 'selected') => {
   let okCount = 0;
   let errCount = 0;
   const errItems = [];
+  const regeneratedItems = [];
 
   Swal.fire({
     title: `Regenerando informes (${sem})...`,
@@ -5559,9 +5597,13 @@ window.regenerateReportsBatch = async (mode = 'selected') => {
         const r0 = (json.results || [])[0];
         if (r0 && r0.updated) {
           okCount++;
+          const nowRegen = r0.updated_at || new Date().toISOString();
           item.drive_file_url = r0.drive_file_url;
           item.drive_file_id = r0.drive_file_id;
-          item.updated_at = r0.updated_at;
+          item.updated_at = nowRegen;
+          item.regenerated_at = nowRegen;
+          markReportRegeneratedLocal(item.reportType, item.id_unico, nowRegen);
+          regeneratedItems.push({ reportType: item.reportType, idUnico: item.id_unico });
         } else {
           errCount++;
           errItems.push(`${item.codigo_curso} (${item.seccion}): ${r0?.error || 'Error'}`);
@@ -5585,7 +5627,7 @@ window.regenerateReportsBatch = async (mode = 'selected') => {
             semestre: sem,
             logOnly: true,
             summaryText: `Regeneró ${okCount} informe(s) desde plantilla (${sem})`,
-            detalle: { okCount, errCount, totalRequested: targets.length, stoppedEarly: stopRequested }
+            detalle: { okCount, errCount, totalRequested: targets.length, stoppedEarly: stopRequested, regeneratedItems }
           })
         });
       } catch {}
