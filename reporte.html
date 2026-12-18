@@ -125,6 +125,13 @@
               </span>
               <span class="tabular-nums text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-teal-50 text-teal-700">45</span>
             </button>
+            <button onclick="switchSection('informes_generados')" data-sec="informes_generados" class="sec-nav w-full text-left px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-50 transition-all flex items-center justify-between gap-2">
+              <span class="flex items-center gap-2.5 min-w-0">
+                <span class="text-sm shrink-0">📄</span>
+                <span class="text-[13px] font-semibold truncate">Informes Generados</span>
+              </span>
+              <span id="navGenReportsBadge" class="tabular-nums text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-blue-50 text-blue-700">·</span>
+            </button>
             <button onclick="switchSection('historial')" data-sec="historial" class="sec-nav w-full text-left px-3 py-2.5 rounded-xl text-slate-700 hover:bg-slate-50 transition-all flex items-center justify-between gap-2">
               <span class="flex items-center gap-2.5 min-w-0">
                 <span class="text-sm shrink-0">📅</span>
@@ -643,6 +650,65 @@
             </div>
           </section>
         </div>
+        <!-- VISTA 9: INFORMES GENERADOS (VER Y REGENERAR DESDE PLANTILLA) -->
+        <div id="view-informes_generados" class="hidden space-y-4">
+          <section class="bg-white rounded-2xl border border-slate-200/80 p-4 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-semibold text-slate-500">Semestre:</span>
+                <select id="genRepSemestreSelect" onchange="loadGeneratedReportsAdmin(this.value)" class="px-3 py-1.5 rounded-xl bg-blue-50 border border-blue-200 text-xs font-semibold text-blue-700 focus:outline-none cursor-pointer"></select>
+              </div>
+              <select id="genRepTypeSelect" onchange="renderGeneratedReportsView()" class="px-2.5 py-1.5 rounded-xl bg-[#F7F9FC] border border-slate-200 text-xs font-semibold text-slate-700 focus:outline-none cursor-pointer">
+                <option value="">Todos los tipos</option>
+                <option value="entryTest">Prueba de Entrada</option>
+                <option value="portfolio_I">Portafolio Unidad I</option>
+                <option value="portfolio_II">Portafolio Unidad II</option>
+                <option value="portfolio_III">Portafolio Unidad III</option>
+                <option value="finalReport">Informe Final</option>
+              </select>
+              <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
+                <button type="button" data-genstatus="all" onclick="setGenRepStatusFilter('all')" class="genstatus-btn px-2.5 py-1 rounded-lg bg-white text-slate-900 shadow-xs text-xs font-semibold">Todos</button>
+                <button type="button" data-genstatus="Completado" onclick="setGenRepStatusFilter('Completado')" class="genstatus-btn px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 text-xs font-semibold">Completados</button>
+                <button type="button" data-genstatus="Pendiente" onclick="setGenRepStatusFilter('Pendiente')" class="genstatus-btn px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 text-xs font-semibold">Pendientes</button>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="genRepSearch" oninput="renderGeneratedReportsView()" type="text" placeholder="Buscar docente, código o curso..." class="px-3 py-1.5 rounded-xl bg-[#F7F9FC] border border-slate-200 text-xs text-slate-800 w-56 focus:outline-none focus:border-blue-400" />
+              <button type="button" onclick="loadGeneratedReportsAdmin()" class="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">Actualizar</button>
+            </div>
+          </section>
+
+          <section id="genRepKpis" class="grid md:grid-cols-3 gap-3"></section>
+
+          <!-- BARRA DE REGENERACIÓN MASIVA Y AVISO SILENCIOSO -->
+          <section class="bg-white rounded-2xl border border-slate-200/80 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div class="space-y-0.5 min-w-0">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span id="genRepCountLabel" class="font-bold text-slate-800 tabular-nums">0 informes</span>
+                <span id="genRepSelectedLabel" class="hidden px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[11px] font-semibold tabular-nums">0 seleccionados</span>
+              </div>
+              <p class="text-[11px] text-slate-500">Regenerar usa los <strong>datos y firma ya guardados en Supabase</strong> sobre la plantilla actual de Drive (sin notificar al docente).</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 shrink-0">
+              <button id="btnRegenSelected" type="button" onclick="regenerateReportsBatch('selected')" disabled class="px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-semibold transition-colors cursor-pointer">
+                🔄 Regenerar seleccionados
+              </button>
+              <button id="btnRegenFiltered" type="button" onclick="regenerateReportsBatch('filtered')" class="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-semibold transition-colors cursor-pointer">
+                🔄 Regenerar todos los filtrados
+              </button>
+            </div>
+          </section>
+
+          <!-- TABLA ORDENABLE DE INFORMES GENERADOS -->
+          <section class="bg-white rounded-2xl border border-slate-200/80 overflow-hidden shadow-2xs">
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead id="genRepTableHead"></thead>
+                <tbody id="genRepTableBody" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </section>
+        </div>
       </main>
     </div>
   </div>
@@ -921,8 +987,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-  <script src="config.js?v=20261214-rev15"></script>
-  <script src="api-client.js?v=20261214-rev15"></script>
-  <script src="reporte.js?v=20261214-rev15"></script>
+  <script src="config.js?v=20261217-rev16"></script>
+  <script src="api-client.js?v=20261217-rev16"></script>
+  <script src="reporte.js?v=20261217-rev16"></script>
 </body>
 </html>

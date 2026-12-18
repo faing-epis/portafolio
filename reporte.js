@@ -38,7 +38,8 @@ const st = {
     silabos: { key: 'docente', dir: 'asc' },
     usuarios: { key: 'nombre_completo', dir: 'asc' },
     carga: { key: 'codigo_curso', dir: 'asc' },
-    cursos_rev: { key: 'codigo_curso', dir: 'asc' }
+    cursos_rev: { key: 'codigo_curso', dir: 'asc' },
+    gen_rep: { key: 'updated_at', dir: 'desc' }
   },
   adminUser: null,
   initialLoaded: false,
@@ -67,6 +68,14 @@ const st = {
     filter: 'all',
     rows: [],
     semestres: []
+  },
+  genReports: {
+    semestre: '',
+    rows: [],
+    semestres: [],
+    templates: {},
+    statusFilter: 'all',
+    selected: {}
   }
 };
 
@@ -325,7 +334,7 @@ async function enterAdminApp(adminUser) {
   Promise.allSettled([loadUsersAdmin(), loadHistoryCalendar(true), loadCargaAdmin()]);
 }
 
-const ALL_CONTENT_VIEWS = ['panorama', 'detalle', 'auditoria', 'matriz', 'silabos', 'usuarios', 'carga', 'historial', 'cursos_revision'];
+const ALL_CONTENT_VIEWS = ['panorama', 'detalle', 'auditoria', 'matriz', 'silabos', 'usuarios', 'carga', 'historial', 'cursos_revision', 'informes_generados'];
 
 function applyActiveSubTabView() {
   let activeView = 'usuarios';
@@ -334,6 +343,7 @@ function applyActiveSubTabView() {
   else if (st.section === 'gestion_drive') activeView = 'carga';
   else if (st.section === 'historial') activeView = 'historial';
   else if (st.section === 'cursos_revision') activeView = 'cursos_revision';
+  else if (st.section === 'informes_generados') activeView = 'informes_generados';
 
   if (activeView === 'matriz') st.matrixViewMode = 'stages';
   else if (activeView === 'matriz_detallada') st.matrixViewMode = 'matrix';
@@ -370,6 +380,7 @@ window.switchSection = (section) => {
   const titles = {
     cumplimiento: ['Cumplimiento de Informes', 'Panorama general, secciones asignadas y actividad reciente'],
     auditoria_drive: ['Evidencias y Control de Sílabos', 'Matriz de 45 carpetas en Drive y verificación de sílabos'],
+    informes_generados: ['Informes Generados y Plantillas', 'Inspecciona los informes creados y regéneralos desde la plantilla actual sin notificar al docente'],
     usuarios: ['Usuarios y Docentes', 'Cuentas, datos institucionales, contraseñas y vista docente'],
     gestion_drive: ['Carga Académica', 'Paso 1: Semestre · Paso 2: Asignar o Importar · Paso 3: Generar Drive'],
     cursos_revision: ['Cursos y Control de Revisión', 'Define por semestre qué cursos y secciones corresponden a revisión de portafolio'],
@@ -382,6 +393,7 @@ window.switchSection = (section) => {
   applyActiveSubTabView();
 
   if (section === 'auditoria_drive') loadDetailedAuditData(false);
+  if (section === 'informes_generados') loadGeneratedReportsAdmin();
   if (section === 'usuarios') loadUsersAdmin();
   if (section === 'gestion_drive') loadCargaAdmin();
   if (section === 'cursos_revision') loadCursosRevisionAdmin();
@@ -5032,6 +5044,531 @@ window.printTeacherHistoryPdf = () => {
   w.document.open();
   w.document.write(html);
   w.document.close();
+};
+
+// ---- MÓDULO: INFORMES GENERADOS Y REGENERACIÓN DESDE PLANTILLA ----
+const GEN_REP_TYPE_META = {
+  entryTest: { label: 'Prueba de Entrada', short: 'Entrada', badge: 'bg-blue-50 text-blue-700 border-blue-200/80' },
+  portfolio_I: { label: 'Portafolio Unidad I', short: 'Port. U1', badge: 'bg-teal-50 text-teal-800 border-teal-200/80' },
+  portfolio_II: { label: 'Portafolio Unidad II', short: 'Port. U2', badge: 'bg-indigo-50 text-indigo-700 border-indigo-200/80' },
+  portfolio_III: { label: 'Portafolio Unidad III', short: 'Port. U3', badge: 'bg-sky-50 text-sky-700 border-sky-200/80' },
+  finalReport: { label: 'Informe Final', short: 'Final', badge: 'bg-emerald-50 text-emerald-700 border-emerald-200/80' }
+};
+
+function genRepKey(r) {
+  return `${r.reportType}::${r.id_unico}`;
+}
+
+window.setGenRepStatusFilter = (statusVal) => {
+  st.genReports.statusFilter = statusVal || 'all';
+  document.querySelectorAll('.genstatus-btn').forEach((btn) => {
+    const act = btn.dataset.genstatus === st.genReports.statusFilter;
+    btn.className = act
+      ? 'genstatus-btn px-2.5 py-1 rounded-lg bg-white text-slate-900 shadow-xs text-xs font-semibold'
+      : 'genstatus-btn px-2.5 py-1 rounded-lg text-slate-600 hover:text-slate-900 text-xs font-semibold';
+  });
+  renderGeneratedReportsView();
+};
+
+window.loadGeneratedReportsAdmin = async (explicitSem = null) => {
+  const semSel = document.getElementById('genRepSemestreSelect');
+  const targetSem = explicitSem || semSel?.value || semesterSel.value || st.defaultSemestre || '2026-2';
+  const bodyEl = document.getElementById('genRepTableBody');
+  if (bodyEl) {
+    bodyEl.innerHTML = '<tr><td colspan="7" class="py-12 text-center text-xs text-slate-400">Cargando informes generados del semestre...</td></tr>';
+  }
+  setTopLoading(true);
+  try {
+    const res = await fetch(`/api/admin/generated-reports?semestre=${encodeURIComponent(targetSem)}`);
+    const json = await res.json();
+    let reports = [];
+    let semestres = [];
+    let defaultSem = st.defaultSemestre || '2026-2';
+    let templates = {};
+
+    if (res.ok && json.success) {
+      reports = json.reports || [];
+      semestres = json.semestres || [];
+      defaultSem = json.defaultSemestre || defaultSem;
+      templates = json.templates || {};
+    } else if (res.status === 404 && String(json?.message || '').toLowerCase().includes('ruta')) {
+      // Fallback automático si Apps Script aún no tiene /api/admin/generated-reports
+      const types = ['entryTest', 'portfolio_I', 'portfolio_II', 'portfolio_III', 'finalReport'];
+      const arr = await Promise.all(
+        types.map((t) =>
+          fetch(`/api/reports/dashboard?semestre=${encodeURIComponent(targetSem)}&reportType=${encodeURIComponent(t)}`)
+            .then((r) => r.json())
+            .then((j) => ({ t, rows: j?.data || [] }))
+            .catch(() => ({ t, rows: [] }))
+        )
+      );
+      arr.forEach(({ t, rows }) => {
+        const meta = GEN_REP_TYPE_META[t] || { label: t };
+        rows
+          .filter((r) => r.estado && r.estado !== 'Sin Registro')
+          .forEach((r) => {
+            const url = String(r.drive_file_url || '');
+            reports.push({
+              reportType: t,
+              typeLabel: meta.label,
+              id_unico: r.id_unico,
+              semestre: targetSem,
+              codigo_curso: r.codigo,
+              nombre_curso: r.curso,
+              seccion: r.seccion,
+              ciclo: r.ciclo || '',
+              docente_nombre: r.docente,
+              estado_informe: r.estado,
+              hasFirma: true,
+              drive_file_url: url.startsWith('http') && !url.includes('SIM_') ? url : '',
+              updated_at: r.updated_at || null
+            });
+          });
+      });
+      semestres = Array.from(semesterSel?.options || []).map((o) => ({ codigo: o.value }));
+    } else {
+      throw new Error(json?.message || 'No se pudo cargar los informes generados.');
+    }
+
+    st.genReports.semestre = targetSem;
+    st.genReports.rows = reports;
+    st.genReports.semestres = semestres;
+    st.genReports.templates = templates;
+    st.genReports.selected = {};
+
+    if (semSel && semestres.length) {
+      semSel.innerHTML = semestres
+        .map((s) => `<option value="${esc(s.codigo)}">Semestre ${esc(s.codigo)}${s.codigo === defaultSem ? ' ★' : ''}</option>`)
+        .join('');
+      semSel.value = semestres.some((s) => s.codigo === targetSem) ? targetSem : semestres[0].codigo;
+    }
+
+    const navBadge = document.getElementById('navGenReportsBadge');
+    if (navBadge) navBadge.textContent = String(reports.length);
+
+    renderGeneratedReportsView();
+  } catch (err) {
+    if (bodyEl) bodyEl.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-xs text-rose-600">${esc(err.message)}</td></tr>`;
+  } finally {
+    setTopLoading(false);
+  }
+};
+
+function getFilteredGeneratedReports() {
+  const rows = st.genReports.rows || [];
+  const typeF = document.getElementById('genRepTypeSelect')?.value || '';
+  const statusF = st.genReports.statusFilter || 'all';
+  const q = (document.getElementById('genRepSearch')?.value || '').trim().toLowerCase();
+
+  const filtered = rows.filter((r) => {
+    if (typeF && r.reportType !== typeF) return false;
+    if (statusF !== 'all' && r.estado_informe !== statusF) return false;
+    if (q) {
+      const hay = `${r.typeLabel || ''} ${r.codigo_curso || ''} ${r.nombre_curso || ''} ${r.seccion || ''} ${r.docente_nombre || ''} ${r.estado_informe || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const s = st.sort.gen_rep || { key: 'updated_at', dir: 'desc' };
+  return [...filtered].sort((a, b) => {
+    const av = s.key === 'updated_at' ? new Date(a.updated_at || 0).getTime() : a[s.key];
+    const bv = s.key === 'updated_at' ? new Date(b.updated_at || 0).getTime() : b[s.key];
+    return compareValues(av, bv, s.dir) || compareValues(a.codigo_curso, b.codigo_curso, 'asc');
+  });
+}
+
+window.toggleGenRepRowSelect = (key, checked) => {
+  if (checked) st.genReports.selected[key] = true;
+  else delete st.genReports.selected[key];
+  updateGenRepSelectionUi();
+};
+
+window.toggleGenRepSelectAll = (checked) => {
+  const visible = getFilteredGeneratedReports();
+  visible.forEach((r) => {
+    const k = genRepKey(r);
+    if (checked) st.genReports.selected[k] = true;
+    else delete st.genReports.selected[k];
+  });
+  renderGeneratedReportsView();
+};
+
+function updateGenRepSelectionUi() {
+  const visible = getFilteredGeneratedReports();
+  const visibleKeys = new Set(visible.map(genRepKey));
+  const selectedVisible = Object.keys(st.genReports.selected).filter((k) => visibleKeys.has(k));
+  const selLbl = document.getElementById('genRepSelectedLabel');
+  const btnSel = document.getElementById('btnRegenSelected');
+  const btnAll = document.getElementById('btnRegenFiltered');
+  if (selLbl) {
+    selLbl.textContent = `${selectedVisible.length} seleccionado(s)`;
+    selLbl.classList.toggle('hidden', selectedVisible.length === 0);
+  }
+  if (btnSel) {
+    btnSel.disabled = selectedVisible.length === 0;
+    btnSel.textContent = selectedVisible.length ? `🔄 Regenerar seleccionados (${selectedVisible.length})` : '🔄 Regenerar seleccionados';
+  }
+  if (btnAll) {
+    btnAll.disabled = visible.length === 0;
+    btnAll.textContent = `🔄 Regenerar todos los filtrados (${visible.length})`;
+  }
+}
+
+window.renderGeneratedReportsView = () => {
+  const allRows = st.genReports.rows || [];
+  const kpiEl = document.getElementById('genRepKpis');
+  const headEl = document.getElementById('genRepTableHead');
+  const bodyEl = document.getElementById('genRepTableBody');
+  const countEl = document.getElementById('genRepCountLabel');
+  if (!bodyEl) return;
+
+  const totalAll = allRows.length;
+  const compAll = allRows.filter((r) => r.estado_informe === 'Completado').length;
+  const pendAll = totalAll - compAll;
+  const tpl = st.genReports.templates || {};
+
+  if (kpiEl) {
+    const tplLinks = [
+      tpl.entryTest ? `<a href="${esc(tpl.entryTest)}" target="_blank" rel="noopener" class="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-[11px] font-semibold">Entrada ↗</a>` : '',
+      tpl.portfolio ? `<a href="${esc(tpl.portfolio)}" target="_blank" rel="noopener" class="px-2 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200/80 text-[11px] font-semibold">Portafolio ↗</a>` : '',
+      tpl.finalReport ? `<a href="${esc(tpl.finalReport)}" target="_blank" rel="noopener" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[11px] font-semibold">Final ↗</a>` : ''
+    ].filter(Boolean).join('');
+
+    kpiEl.innerHTML = `
+      <div class="bg-white rounded-2xl border border-slate-200/80 p-4 flex items-center justify-between gap-3">
+        <div>
+          <div class="text-[11px] font-medium text-slate-500">Informes en ${esc(st.genReports.semestre || '')}</div>
+          <div class="text-xl font-bold text-slate-900 mt-0.5 tabular-nums">${totalAll} <span class="text-xs font-medium text-slate-400">generados</span></div>
+        </div>
+        <span class="px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200/80 text-[11px] font-semibold">Con datos</span>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200/80 p-4 flex items-center justify-between gap-3">
+        <div>
+          <div class="text-[11px] font-medium text-slate-500">Completados / Pendientes</div>
+          <div class="text-xl font-bold text-emerald-700 mt-0.5 tabular-nums">${compAll} <span class="text-xs font-medium text-amber-700">/ ${pendAll} pend.</span></div>
+        </div>
+        <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[11px] font-semibold">Estado</span>
+      </div>
+      <div class="bg-white rounded-2xl border border-slate-200/80 p-4 flex flex-col justify-between gap-2">
+        <div class="text-[11px] font-medium text-slate-500">Plantillas base en Google Drive</div>
+        <div class="flex flex-wrap items-center gap-1.5">
+          ${tplLinks || '<span class="text-[11px] text-slate-400">Publica Código_Supabase_Full.gs para ver enlaces directos</span>'}
+        </div>
+      </div>`;
+  }
+
+  const visible = getFilteredGeneratedReports();
+  const allVisibleSelected = visible.length > 0 && visible.every((r) => Boolean(st.genReports.selected[genRepKey(r)]));
+
+  if (headEl) {
+    headEl.innerHTML = `<tr class="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
+      <th class="py-3 pl-5 pr-2 w-9 text-center">
+        <input type="checkbox" ${allVisibleSelected ? 'checked' : ''} onchange="toggleGenRepSelectAll(this.checked)" aria-label="Seleccionar todos" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
+      </th>
+      ${thSort('gen_rep', 'typeLabel', 'Tipo', 'renderGeneratedReportsView', 'py-3 px-3 whitespace-nowrap')}
+      ${thSort('gen_rep', 'codigo_curso', 'Asignatura', 'renderGeneratedReportsView', 'py-3 px-3')}
+      ${thSort('gen_rep', 'docente_nombre', 'Docente', 'renderGeneratedReportsView', 'py-3 px-3')}
+      ${thSort('gen_rep', 'estado_informe', 'Estado', 'renderGeneratedReportsView', 'py-3 px-3 text-center whitespace-nowrap')}
+      ${thSort('gen_rep', 'updated_at', 'Actualizado', 'renderGeneratedReportsView', 'py-3 px-3 whitespace-nowrap')}
+      <th class="py-3 pl-3 pr-5 text-right whitespace-nowrap">Informe / Acción</th>
+    </tr>`;
+  }
+
+  if (countEl) countEl.textContent = `${visible.length} de ${totalAll} informes`;
+  updateGenRepSelectionUi();
+
+  if (!visible.length) {
+    bodyEl.innerHTML = '<tr><td colspan="7" class="py-10 text-center text-xs text-slate-500">No hay informes generados que coincidan con los filtros seleccionados.</td></tr>';
+    return;
+  }
+
+  bodyEl.innerHTML = visible
+    .map((r) => {
+      const k = genRepKey(r);
+      const safeKey = esc(k).replace(/'/g, "\\'");
+      const safeType = esc(r.reportType).replace(/'/g, "\\'");
+      const safeId = esc(r.id_unico).replace(/'/g, "\\'");
+      const checked = Boolean(st.genReports.selected[k]);
+      const meta = GEN_REP_TYPE_META[r.reportType] || { short: r.typeLabel || r.reportType, badge: 'bg-slate-100 text-slate-700 border-slate-200' };
+      const isComp = r.estado_informe === 'Completado';
+      const dt = r.updated_at ? formatLimaDateTime(r.updated_at) : null;
+
+      return `
+        <tr class="hover:bg-slate-50/80 transition-colors">
+          <td class="py-3 pl-5 pr-2 text-center">
+            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleGenRepRowSelect('${safeKey}', this.checked)" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
+          </td>
+          <td class="py-3 px-3 whitespace-nowrap">
+            <span class="px-2 py-0.5 rounded-lg border text-[11px] font-semibold ${meta.badge}">${esc(meta.short)}</span>
+          </td>
+          <td class="py-3 px-3 min-w-[210px]">
+            <div class="flex items-center gap-1.5">
+              <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200/70 text-[10.5px] font-bold tabular-nums">${esc(r.codigo_curso)}</span>
+              <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10.5px] font-bold">Sec. ${esc(r.seccion)}</span>
+            </div>
+            <div class="font-semibold text-slate-800 leading-snug mt-0.5">${esc(r.nombre_curso)}</div>
+          </td>
+          <td class="py-3 px-3 min-w-[210px]">
+            <div class="flex items-center gap-2.5">
+              ${avatarHtml(r.docente_nombre)}
+              <span class="font-medium text-slate-700 leading-snug">${esc(r.docente_nombre)}</span>
+            </div>
+          </td>
+          <td class="py-3 px-3 text-center whitespace-nowrap">
+            <div class="inline-flex flex-col items-center gap-0.5">
+              <span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${
+                isComp ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'
+              }">${esc(r.estado_informe)}</span>
+              ${r.hasFirma === false ? '<span class="text-[9.5px] text-rose-500 font-medium">Sin firma</span>' : ''}
+            </div>
+          </td>
+          <td class="py-3 px-3 whitespace-nowrap text-[11px] text-slate-500 tabular-nums">
+            ${dt ? `${esc(dt.fecha)}<span class="block text-[10px] text-slate-400">${esc(dt.hora)}</span>` : '—'}
+          </td>
+          <td class="py-3 pl-3 pr-5 text-right whitespace-nowrap">
+            <div class="inline-flex items-center justify-end gap-1.5">
+              ${
+                r.drive_file_url
+                  ? `<a href="${esc(r.drive_file_url)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-[11px] font-semibold transition-colors">📄 Ver Informe ↗</a>`
+                  : '<span class="px-2 py-1 rounded-lg bg-slate-100 text-slate-400 text-[10.5px] font-medium">Sin archivo</span>'
+              }
+              <button type="button" id="btnRegen_${esc(r.reportType)}_${esc(r.id_unico)}" onclick="regenerateSingleReportAdmin('${safeType}','${safeId}')" title="Crear nuevo archivo desde la plantilla actual reutilizando los datos y firma guardados (sin notificar al docente)" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-teal-50 hover:bg-teal-600 text-teal-800 hover:text-white border border-teal-200 hover:border-teal-600 text-[11px] font-semibold transition-colors cursor-pointer">🔄 Regenerar</button>
+            </div>
+          </td>
+        </tr>`;
+    })
+    .join('');
+};
+
+window.regenerateSingleReportAdmin = async (reportType, idUnico) => {
+  const row = (st.genReports.rows || []).find((r) => r.reportType === reportType && r.id_unico === idUnico);
+  const label = row ? `${row.typeLabel} · ${row.codigo_curso} (Sec. ${row.seccion})` : idUnico;
+  const conf = await Swal.fire({
+    icon: 'question',
+    title: '¿Regenerar informe desde plantilla?',
+    width: 480,
+    html: `<div class="text-xs text-slate-600 space-y-2 text-left">
+      <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+        <div class="font-bold text-slate-900">${esc(label)}</div>
+        ${row ? `<div class="text-[11px] text-slate-500 mt-0.5">${esc(row.docente_nombre)} · Semestre ${esc(row.semestre)}</div>` : ''}
+      </div>
+      <ul class="space-y-1 text-[11px] text-slate-600">
+        <li>✅ Se generará un archivo nuevo usando la <strong>plantilla actual</strong> en Google Drive.</li>
+        <li>✅ Reutiliza exactamente los mismos datos y firma guardados en Supabase.</li>
+        <li>✅ La versión anterior del archivo se envía a la Papelera de Drive (recuperable 30 días).</li>
+        <li>🔕 <strong>No se envía ningún correo ni aviso al docente.</strong></li>
+      </ul>
+    </div>`,
+    showCancelButton: true,
+    confirmButtonText: '🔄 Sí, regenerar ahora',
+    cancelButtonText: 'Cancelar',
+    confirmButtonColor: '#0F766E'
+  });
+  if (!conf.isConfirmed) return;
+
+  const btn = document.getElementById(`btnRegen_${reportType}_${idUnico}`);
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = '⏳ Generando...';
+  }
+  setTopLoading(true);
+  try {
+    const res = await fetch('/api/admin/regenerate-report', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ semestre: st.genReports.semestre, reportType, idUnico })
+    });
+    const json = await res.json();
+    if (!res.ok || !json.success) {
+      throw new Error(
+        res.status === 404 && String(json?.message || '').toLowerCase().includes('ruta')
+          ? 'Publica la nueva versión de Código_Supabase_Full.gs en Apps Script para activar la regeneración desde plantilla.'
+          : (json?.message || 'No se pudo regenerar el informe.')
+      );
+    }
+    const r0 = (json.results || [])[0];
+    if (!r0 || !r0.updated) throw new Error(r0?.error || 'Error generando el nuevo archivo desde plantilla.');
+
+    if (row) {
+      row.drive_file_url = r0.drive_file_url;
+      row.drive_file_id = r0.drive_file_id;
+      row.updated_at = r0.updated_at;
+    }
+    renderGeneratedReportsView();
+
+    Swal.fire({
+      icon: 'success',
+      title: 'Informe regenerado',
+      html: `<div class="text-xs text-slate-600 space-y-2.5">
+        <div>Se generó el nuevo archivo desde la plantilla vigente para <strong>${esc(label)}</strong>.</div>
+        ${r0.drive_file_url ? `<a href="${esc(r0.drive_file_url)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">📄 Abrir nuevo informe ↗</a>` : ''}
+      </div>`,
+      confirmButtonText: 'Listo',
+      confirmButtonColor: '#1D4ED8'
+    });
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'Error al regenerar', text: err.message });
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = '🔄 Regenerar';
+    }
+  } finally {
+    setTopLoading(false);
+  }
+};
+
+window.regenerateReportsBatch = async (mode = 'selected') => {
+  const visible = getFilteredGeneratedReports();
+  const targets =
+    mode === 'selected'
+      ? visible.filter((r) => Boolean(st.genReports.selected[genRepKey(r)]))
+      : visible;
+
+  if (!targets.length) {
+    Swal.fire({ icon: 'info', title: 'Sin informes seleccionados', text: 'Marca al menos un informe o ajusta los filtros.' });
+    return;
+  }
+
+  const sem = st.genReports.semestre || semesterSel.value || '2026-2';
+  const conf = await Swal.fire({
+    icon: 'warning',
+    title: `Regenerar ${targets.length} informe(s) desde plantilla`,
+    width: 520,
+    html: `<div class="text-xs text-slate-600 space-y-2.5 text-left">
+      <div class="rounded-xl bg-blue-50/80 border border-blue-200 p-3 text-blue-950">
+        Se volverán a generar <strong>${targets.length} informe(s)</strong> del semestre <strong>${esc(sem)}</strong> usando las plantillas vigentes en Google Drive.
+      </div>
+      <ul class="space-y-1 text-[11px] text-slate-600">
+        <li>✅ Reutiliza todos los datos y firmas ya guardados en Supabase.</li>
+        <li>✅ Envía cada archivo anterior a la Papelera de Drive y guarda el nuevo enlace.</li>
+        <li>🔕 <strong>No se envía ningún correo ni notificación a los docentes.</strong></li>
+        <li>⏱️ Se ejecuta de uno en uno con progreso en vivo (puedes detenerlo en cualquier momento).</li>
+      </ul>
+    </div>`,
+    showCancelButton: true,
+    confirmButtonText: `🔄 Regenerar ${targets.length} informe(s)`,
+    cancelButtonText: 'Cancelar',
+    confirmButtonColor: '#0F766E'
+  });
+  if (!conf.isConfirmed) return;
+
+  let stopRequested = false;
+  let processed = 0;
+  let okCount = 0;
+  let errCount = 0;
+  const errItems = [];
+
+  Swal.fire({
+    title: `Regenerando informes (${sem})...`,
+    width: 500,
+    allowOutsideClick: false,
+    allowEscapeKey: false,
+    showConfirmButton: false,
+    showCancelButton: true,
+    cancelButtonText: 'Detener después de este informe',
+    cancelButtonColor: '#64748B',
+    html: `<div class="space-y-3 text-xs text-slate-600">
+      <div id="regenBatchStatus" class="font-semibold text-slate-800">Iniciando regeneración desde plantilla...</div>
+      <div class="w-full h-2.5 rounded-full bg-slate-200 overflow-hidden">
+        <div id="regenBatchBar" class="h-full bg-gradient-to-r from-blue-500 to-teal-500 rounded-full transition-all duration-300" style="width:2%"></div>
+      </div>
+      <div id="regenBatchMeta" class="flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
+        <span>0 / ${targets.length} informes</span>
+        <span>0 actualizados</span>
+      </div>
+    </div>`,
+    didOpen: () => {
+      const cancelBtn = Swal.getCancelButton();
+      if (cancelBtn) {
+        cancelBtn.addEventListener('click', (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          stopRequested = true;
+          cancelBtn.disabled = true;
+          cancelBtn.textContent = 'Deteniendo...';
+        });
+      }
+    }
+  });
+
+  setTopLoading(true);
+  try {
+    for (let i = 0; i < targets.length; i++) {
+      if (stopRequested) break;
+      const item = targets[i];
+      const statusEl = document.getElementById('regenBatchStatus');
+      if (statusEl) statusEl.textContent = `Regenerando ${item.typeLabel} · ${item.codigo_curso} (${item.seccion})...`;
+
+      const res = await fetch('/api/admin/regenerate-report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          semestre: sem,
+          isBatch: true,
+          items: [{ reportType: item.reportType, idUnico: item.id_unico }]
+        })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        if (res.status === 404 && String(json?.message || '').toLowerCase().includes('ruta')) {
+          throw new Error('Publica la nueva versión de Código_Supabase_Full.gs en Apps Script para activar la regeneración desde plantilla.');
+        }
+        errCount++;
+        errItems.push(`${item.codigo_curso} (${item.seccion}): ${json?.message || 'Error'}`);
+      } else {
+        const r0 = (json.results || [])[0];
+        if (r0 && r0.updated) {
+          okCount++;
+          item.drive_file_url = r0.drive_file_url;
+          item.drive_file_id = r0.drive_file_id;
+          item.updated_at = r0.updated_at;
+        } else {
+          errCount++;
+          errItems.push(`${item.codigo_curso} (${item.seccion}): ${r0?.error || 'Error'}`);
+        }
+      }
+
+      processed++;
+      const pct = Math.min(100, Math.round((processed / targets.length) * 100));
+      const barEl = document.getElementById('regenBatchBar');
+      const metaEl = document.getElementById('regenBatchMeta');
+      if (barEl) barEl.style.width = `${pct}%`;
+      if (metaEl) metaEl.innerHTML = `<span>${processed} / ${targets.length} informes (${pct}%)</span><span>${okCount} regenerados${errCount ? ` · ${errCount} error(es)` : ''}</span>`;
+    }
+
+    if (okCount > 0) {
+      try {
+        await fetch('/api/admin/regenerate-report', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            semestre: sem,
+            logOnly: true,
+            summaryText: `Regeneró ${okCount} informe(s) desde plantilla (${sem})`,
+            detalle: { okCount, errCount, totalRequested: targets.length, stoppedEarly: stopRequested }
+          })
+        });
+      } catch {}
+    }
+
+    st.genReports.selected = {};
+    renderGeneratedReportsView();
+
+    Swal.fire({
+      icon: errCount && !okCount ? 'error' : 'success',
+      title: stopRequested ? 'Regeneración detenida' : 'Regeneración completada',
+      html: `<div class="text-xs text-slate-600 space-y-2">
+        <div><strong>${okCount}</strong> de <strong>${targets.length}</strong> informe(s) regenerados desde plantilla en <strong>${esc(sem)}</strong>.</div>
+        ${errCount ? `<div class="text-rose-600 text-left max-h-28 overflow-y-auto border border-rose-200 rounded-lg p-2 bg-rose-50/70">${errItems.map((e) => `<div>• ${esc(e)}</div>`).join('')}</div>` : ''}
+      </div>`,
+      confirmButtonColor: '#1D4ED8'
+    });
+  } catch (err) {
+    Swal.fire({ icon: 'error', title: 'No se pudo completar', text: err.message });
+  } finally {
+    setTopLoading(false);
+  }
 };
 
 initAdminDrawerResize();
