@@ -5402,43 +5402,45 @@ window.renderGeneratedReportsView = () => {
       const regenDt = r.regenerated_at ? formatLimaDateTime(r.regenerated_at) : null;
 
       return `
-        <tr class="${r.regenerated_at ? 'bg-teal-50/25 hover:bg-teal-50/45' : 'hover:bg-slate-50/80'} transition-colors">
-          <td class="py-3 pl-5 pr-2 text-center">
+        <tr class="hover:bg-slate-50/80 transition-colors">
+          <td class="py-2.5 pl-5 pr-2 text-center">
             <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleGenRepRowSelect('${safeKey}', this.checked)" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
           </td>
-          <td class="py-3 px-3 whitespace-nowrap">
+          <td class="py-2.5 px-3 whitespace-nowrap">
             <span class="px-2 py-0.5 rounded-lg border text-[11px] font-semibold ${meta.badge}">${esc(meta.short)}</span>
           </td>
-          <td class="py-3 px-3 min-w-[210px]">
+          <td class="py-2.5 px-3 min-w-[210px]">
             <div class="flex items-center gap-1.5">
               <span class="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200/70 text-[10.5px] font-bold tabular-nums">${esc(r.codigo_curso)}</span>
               <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10.5px] font-bold">Sec. ${esc(r.seccion)}</span>
             </div>
             <div class="font-semibold text-slate-800 leading-snug mt-0.5">${esc(r.nombre_curso)}</div>
           </td>
-          <td class="py-3 px-3 min-w-[210px]">
+          <td class="py-2.5 px-3 min-w-[210px]">
             <div class="flex items-center gap-2.5">
               ${avatarHtml(r.docente_nombre)}
               <span class="font-medium text-slate-700 leading-snug">${esc(r.docente_nombre)}</span>
             </div>
           </td>
-          <td class="py-3 px-3 text-center whitespace-nowrap">
-            <div class="inline-flex flex-col items-center gap-1">
-              <span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${
-                isComp ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'
-              }">${esc(r.estado_informe)}</span>
-              ${
-                regenDt
-                  ? `<span title="Regenerado desde plantilla el ${esc(regenDt.fecha)} ${esc(regenDt.hora)}" class="px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 text-[9.5px] font-bold">✓ Regenerado</span>`
-                  : ''
-              }
+          <td class="py-2.5 px-3 text-center whitespace-nowrap">
+            <div class="inline-flex flex-col items-center gap-0.5">
+              <div class="inline-flex items-center justify-center gap-1.5">
+                <span class="px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${
+                  isComp ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'
+                }">${esc(r.estado_informe)}</span>
+                ${
+                  regenDt
+                    ? `<span title="Regenerado desde plantilla · ${esc(regenDt.fecha)} ${esc(regenDt.hora)}" class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-teal-50/90 text-teal-600 border border-teal-200/70 shrink-0 cursor-help" aria-label="Regenerado"><svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg></span>`
+                    : ''
+                }
+              </div>
               ${r.hasFirma === false ? '<span class="text-[9.5px] text-rose-500 font-medium">Sin firma</span>' : ''}
             </div>
           </td>
-          <td class="py-3 px-3 whitespace-nowrap text-[11px] text-slate-500 tabular-nums">
+          <td class="py-2.5 px-3 whitespace-nowrap text-[11px] text-slate-500 tabular-nums">
             ${dt ? `${esc(dt.fecha)}<span class="block text-[10px] text-slate-400">${esc(dt.hora)}</span>` : '—'}
           </td>
-          <td class="py-3 pl-3 pr-5 text-right whitespace-nowrap">
+          <td class="py-2.5 pl-3 pr-5 text-right whitespace-nowrap">
             <div class="inline-flex flex-col items-end gap-1">
               <div class="inline-flex items-center justify-end gap-1.5">
                 ${
