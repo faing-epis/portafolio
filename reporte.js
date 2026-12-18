@@ -74,6 +74,7 @@ const st = {
     rows: [],
     semestres: [],
     templates: {},
+    destinationFolders: {},
     statusFilter: 'all',
     selected: {}
   }
@@ -5055,6 +5056,20 @@ const GEN_REP_TYPE_META = {
   finalReport: { label: 'Informe Final', short: 'Final', badge: 'bg-emerald-50 text-emerald-700 border-emerald-200/80' }
 };
 
+const DEFAULT_REPORT_DEST_FOLDERS = {
+  entryTest: 'https://drive.google.com/drive/folders/1X0TpOw3vbSklMfqcO3uMSBppfa37YRUm',
+  portfolio: 'https://drive.google.com/drive/folders/1BQme41sYmN40CexcAU6qCaM9HREqQEUx',
+  finalReport: 'https://drive.google.com/drive/folders/1JNntsaIo9qGhClG0fzGvK5dEQH-xp0Od'
+};
+
+function getDestFolderForReportType(reportType) {
+  const df = st.genReports.destinationFolders || {};
+  if (reportType === 'entryTest') return df.entryTest || DEFAULT_REPORT_DEST_FOLDERS.entryTest;
+  if (String(reportType || '').startsWith('portfolio_')) return df.portfolio || DEFAULT_REPORT_DEST_FOLDERS.portfolio;
+  if (reportType === 'finalReport') return df.finalReport || DEFAULT_REPORT_DEST_FOLDERS.finalReport;
+  return '';
+}
+
 function genRepKey(r) {
   return `${r.reportType}::${r.id_unico}`;
 }
@@ -5085,12 +5100,14 @@ window.loadGeneratedReportsAdmin = async (explicitSem = null) => {
     let semestres = [];
     let defaultSem = st.defaultSemestre || '2026-2';
     let templates = {};
+    let destinationFolders = { ...DEFAULT_REPORT_DEST_FOLDERS };
 
     if (res.ok && json.success) {
       reports = json.reports || [];
       semestres = json.semestres || [];
       defaultSem = json.defaultSemestre || defaultSem;
       templates = json.templates || {};
+      if (json.destinationFolders) destinationFolders = { ...destinationFolders, ...json.destinationFolders };
     } else if (res.status === 404 && String(json?.message || '').toLowerCase().includes('ruta')) {
       // Fallback automático si Apps Script aún no tiene /api/admin/generated-reports
       const types = ['entryTest', 'portfolio_I', 'portfolio_II', 'portfolio_III', 'finalReport'];
@@ -5134,6 +5151,7 @@ window.loadGeneratedReportsAdmin = async (explicitSem = null) => {
     st.genReports.rows = reports;
     st.genReports.semestres = semestres;
     st.genReports.templates = templates;
+    st.genReports.destinationFolders = destinationFolders;
     st.genReports.selected = {};
 
     if (semSel && semestres.length) {
@@ -5227,12 +5245,19 @@ window.renderGeneratedReportsView = () => {
   const compAll = allRows.filter((r) => r.estado_informe === 'Completado').length;
   const pendAll = totalAll - compAll;
   const tpl = st.genReports.templates || {};
+  const df = { ...DEFAULT_REPORT_DEST_FOLDERS, ...(st.genReports.destinationFolders || {}) };
 
   if (kpiEl) {
     const tplLinks = [
-      tpl.entryTest ? `<a href="${esc(tpl.entryTest)}" target="_blank" rel="noopener" class="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-[11px] font-semibold">Entrada ↗</a>` : '',
-      tpl.portfolio ? `<a href="${esc(tpl.portfolio)}" target="_blank" rel="noopener" class="px-2 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200/80 text-[11px] font-semibold">Portafolio ↗</a>` : '',
-      tpl.finalReport ? `<a href="${esc(tpl.finalReport)}" target="_blank" rel="noopener" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[11px] font-semibold">Final ↗</a>` : ''
+      tpl.entryTest ? `<a href="${esc(tpl.entryTest)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-[10.5px] font-semibold">Entrada ↗</a>` : '',
+      tpl.portfolio ? `<a href="${esc(tpl.portfolio)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded-lg bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200/80 text-[10.5px] font-semibold">Portafolio ↗</a>` : '',
+      tpl.finalReport ? `<a href="${esc(tpl.finalReport)}" target="_blank" rel="noopener" class="px-2 py-0.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200/80 text-[10.5px] font-semibold">Final ↗</a>` : ''
+    ].filter(Boolean).join('');
+
+    const destLinks = [
+      df.entryTest ? `<a href="${esc(df.entryTest)}" target="_blank" rel="noopener" title="Abrir carpeta Drive donde se guardan los informes de Prueba de Entrada" class="px-2 py-0.5 rounded-lg bg-slate-50 hover:bg-blue-50 text-slate-700 hover:text-blue-700 border border-slate-200 text-[10.5px] font-semibold">📁 Entrada ↗</a>` : '',
+      df.portfolio ? `<a href="${esc(df.portfolio)}" target="_blank" rel="noopener" title="Abrir carpeta Drive donde se guardan los informes de Portafolio" class="px-2 py-0.5 rounded-lg bg-slate-50 hover:bg-teal-50 text-slate-700 hover:text-teal-800 border border-slate-200 text-[10.5px] font-semibold">📁 Portafolio ↗</a>` : '',
+      df.finalReport ? `<a href="${esc(df.finalReport)}" target="_blank" rel="noopener" title="Abrir carpeta Drive donde se guardan los Informes Finales" class="px-2 py-0.5 rounded-lg bg-slate-50 hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200 text-[10.5px] font-semibold">📁 Final ↗</a>` : ''
     ].filter(Boolean).join('');
 
     kpiEl.innerHTML = `
@@ -5250,10 +5275,14 @@ window.renderGeneratedReportsView = () => {
         </div>
         <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[11px] font-semibold">Estado</span>
       </div>
-      <div class="bg-white rounded-2xl border border-slate-200/80 p-4 flex flex-col justify-between gap-2">
-        <div class="text-[11px] font-medium text-slate-500">Plantillas base en Google Drive</div>
-        <div class="flex flex-wrap items-center gap-1.5">
-          ${tplLinks || '<span class="text-[11px] text-slate-400">Publica Código_Supabase_Full.gs para ver enlaces directos</span>'}
+      <div class="bg-white rounded-2xl border border-slate-200/80 p-3.5 space-y-2">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <span class="text-[10.5px] font-semibold text-slate-500">Plantillas:</span>
+          <div class="flex flex-wrap items-center gap-1">${tplLinks || '<span class="text-[10.5px] text-slate-400">—</span>'}</div>
+        </div>
+        <div class="flex items-center justify-between gap-2 flex-wrap pt-1.5 border-t border-slate-100">
+          <span class="text-[10.5px] font-semibold text-slate-500">Carpetas Drive:</span>
+          <div class="flex flex-wrap items-center gap-1">${destLinks}</div>
         </div>
       </div>`;
   }
@@ -5329,6 +5358,11 @@ window.renderGeneratedReportsView = () => {
           <td class="py-3 pl-3 pr-5 text-right whitespace-nowrap">
             <div class="inline-flex items-center justify-end gap-1.5">
               ${
+                getDestFolderForReportType(r.reportType)
+                  ? `<a href="${esc(getDestFolderForReportType(r.reportType))}" target="_blank" rel="noopener" title="Abrir carpeta en Google Drive donde se guarda este informe" class="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-50 hover:bg-slate-100 text-slate-600 hover:text-slate-900 border border-slate-200 text-[11px] font-semibold transition-colors">📁 Drive ↗</a>`
+                  : ''
+              }
+              ${
                 r.drive_file_url
                   ? `<a href="${esc(r.drive_file_url)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-[11px] font-semibold transition-colors">📄 Ver Informe ↗</a>`
                   : '<span class="px-2 py-1 rounded-lg bg-slate-100 text-slate-400 text-[10.5px] font-medium">Sin archivo</span>'
@@ -5397,12 +5431,17 @@ window.regenerateSingleReportAdmin = async (reportType, idUnico) => {
     }
     renderGeneratedReportsView();
 
+    const destFolderUrl = getDestFolderForReportType(reportType);
     Swal.fire({
       icon: 'success',
       title: 'Informe regenerado',
       html: `<div class="text-xs text-slate-600 space-y-2.5">
-        <div>Se generó el nuevo archivo desde la plantilla vigente para <strong>${esc(label)}</strong>.</div>
-        ${r0.drive_file_url ? `<a href="${esc(r0.drive_file_url)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">📄 Abrir nuevo informe ↗</a>` : ''}
+        <div>Se generó el nuevo archivo desde la plantilla vigente para <strong>${esc(label)}</strong> y se actualizó su enlace en la base de datos.</div>
+        ${r0.trashedPrevious ? '<div class="text-[11px] text-emerald-700 font-medium">✓ La versión anterior se envió a la Papelera de Drive (sin duplicados).</div>' : ''}
+        <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+          ${r0.drive_file_url ? `<a href="${esc(r0.drive_file_url)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold">📄 Abrir nuevo informe ↗</a>` : ''}
+          ${destFolderUrl ? `<a href="${esc(destFolderUrl)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 text-xs font-semibold">📁 Ver carpeta en Drive ↗</a>` : ''}
+        </div>
       </div>`,
       confirmButtonText: 'Listo',
       confirmButtonColor: '#1D4ED8'
