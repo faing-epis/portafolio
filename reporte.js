@@ -5088,6 +5088,30 @@ function markReportRegeneratedLocal(reportType, idUnico, isoTs) {
   } catch {}
 }
 
+function applyRegeneratedResultToState(rowObj, r0) {
+  const nowRegen = r0.updated_at || new Date().toISOString();
+  const prevUrl = String(rowObj?.drive_file_url || '');
+  const nextUrl = String(r0.drive_file_url || '');
+  if (rowObj) {
+    if (prevUrl && nextUrl && prevUrl !== nextUrl) {
+      rowObj.prev_drive_file_url = prevUrl;
+    }
+    rowObj.drive_file_url = nextUrl || rowObj.drive_file_url;
+    rowObj.drive_file_id = r0.drive_file_id || rowObj.drive_file_id;
+    rowObj.updated_at = nowRegen;
+    rowObj.regenerated_at = nowRegen;
+  }
+  // Sincronizar también la tabla de Cumplimiento en memoria para que no muestre enlaces viejos sin recargar
+  if (Array.isArray(st.rows) && r0.idUnico && nextUrl) {
+    const match = st.rows.find((x) => x.id_unico === r0.idUnico);
+    if (match) {
+      match.drive_file_url = nextUrl;
+      match.updated_at = nowRegen;
+    }
+  }
+  markReportRegeneratedLocal(r0.reportType || rowObj?.reportType, r0.idUnico || rowObj?.id_unico, nowRegen);
+}
+
 function genRepKey(r) {
   return `${r.reportType}::${r.id_unico}`;
 }
@@ -5415,17 +5439,28 @@ window.renderGeneratedReportsView = () => {
             ${dt ? `${esc(dt.fecha)}<span class="block text-[10px] text-slate-400">${esc(dt.hora)}</span>` : '—'}
           </td>
           <td class="py-3 pl-3 pr-5 text-right whitespace-nowrap">
-            <div class="inline-flex items-center justify-end gap-1.5">
+            <div class="inline-flex flex-col items-end gap-1">
+              <div class="inline-flex items-center justify-end gap-1.5">
+                ${
+                  r.drive_file_url
+                    ? `<a href="${esc(r.drive_file_url)}" target="_blank" rel="noopener" title="${r.prev_drive_file_url ? 'Abrir nuevo informe recién generado' : 'Abrir informe en Google Drive'}" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg ${
+                        r.prev_drive_file_url
+                          ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300'
+                          : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80'
+                      } text-[11px] font-semibold transition-colors">${r.prev_drive_file_url ? '📄 Ver Nuevo ↗' : '📄 Ver Informe ↗'}</a>`
+                    : '<span class="px-2 py-1 rounded-lg bg-slate-100 text-slate-400 text-[10.5px] font-medium">Sin archivo</span>'
+                }
+                <button type="button" id="btnRegen_${esc(r.reportType)}_${esc(r.id_unico)}" onclick="regenerateSingleReportAdmin('${safeType}','${safeId}')" title="Crear nuevo archivo desde la plantilla actual reutilizando los datos y firma guardados (sin notificar al docente)" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg ${
+                  regenDt
+                    ? 'bg-white hover:bg-teal-600 text-teal-700 hover:text-white border border-teal-200 hover:border-teal-600'
+                    : 'bg-teal-50 hover:bg-teal-600 text-teal-800 hover:text-white border border-teal-200 hover:border-teal-600'
+                } text-[11px] font-semibold transition-colors cursor-pointer">${regenDt ? '↻ Rehacer' : '🔄 Regenerar'}</button>
+              </div>
               ${
-                r.drive_file_url
-                  ? `<a href="${esc(r.drive_file_url)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-[11px] font-semibold transition-colors">📄 Ver Informe ↗</a>`
-                  : '<span class="px-2 py-1 rounded-lg bg-slate-100 text-slate-400 text-[10.5px] font-medium">Sin archivo</span>'
+                r.prev_drive_file_url
+                  ? `<a href="${esc(r.prev_drive_file_url)}" target="_blank" rel="noopener" title="Abrir copia anterior (enviada a papelera de Drive). Desaparece al pulsar Actualizar." class="text-[10px] text-slate-400 hover:text-rose-600 hover:underline transition-colors">🗑️ Ver anterior (papelera) ↗</a>`
+                  : ''
               }
-              <button type="button" id="btnRegen_${esc(r.reportType)}_${esc(r.id_unico)}" onclick="regenerateSingleReportAdmin('${safeType}','${safeId}')" title="Crear nuevo archivo desde la plantilla actual reutilizando los datos y firma guardados (sin notificar al docente)" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg ${
-                regenDt
-                  ? 'bg-white hover:bg-teal-600 text-teal-700 hover:text-white border border-teal-200 hover:border-teal-600'
-                  : 'bg-teal-50 hover:bg-teal-600 text-teal-800 hover:text-white border border-teal-200 hover:border-teal-600'
-              } text-[11px] font-semibold transition-colors cursor-pointer">${regenDt ? '↻ Rehacer' : '🔄 Regenerar'}</button>
             </div>
           </td>
         </tr>`;
@@ -5482,14 +5517,7 @@ window.regenerateSingleReportAdmin = async (reportType, idUnico) => {
     const r0 = (json.results || [])[0];
     if (!r0 || !r0.updated) throw new Error(r0?.error || 'Error generando el nuevo archivo desde plantilla.');
 
-    const nowRegen = r0.updated_at || new Date().toISOString();
-    markReportRegeneratedLocal(reportType, idUnico, nowRegen);
-    if (row) {
-      row.drive_file_url = r0.drive_file_url;
-      row.drive_file_id = r0.drive_file_id;
-      row.updated_at = nowRegen;
-      row.regenerated_at = nowRegen;
-    }
+    applyRegeneratedResultToState(row, r0);
     renderGeneratedReportsView();
 
     const destFolderUrl = getDestFolderForReportType(reportType);
@@ -5621,13 +5649,9 @@ window.regenerateReportsBatch = async (mode = 'selected') => {
         const r0 = (json.results || [])[0];
         if (r0 && r0.updated) {
           okCount++;
-          const nowRegen = r0.updated_at || new Date().toISOString();
-          item.drive_file_url = r0.drive_file_url;
-          item.drive_file_id = r0.drive_file_id;
-          item.updated_at = nowRegen;
-          item.regenerated_at = nowRegen;
-          markReportRegeneratedLocal(item.reportType, item.id_unico, nowRegen);
+          applyRegeneratedResultToState(item, r0);
           regeneratedItems.push({ reportType: item.reportType, idUnico: item.id_unico });
+          renderGeneratedReportsView();
         } else {
           errCount++;
           errItems.push(`${item.codigo_curso} (${item.seccion}): ${r0?.error || 'Error'}`);
