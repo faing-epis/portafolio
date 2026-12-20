@@ -508,6 +508,15 @@ function populateAdminTeacherSwitcher(preferredName = null) {
   if (!bar || !sel) return;
   if (!state.isAdmin) {
     bar.classList.add('hidden');
+    if (state.isSupervisor && adminLink) {
+      adminLink.textContent = '🛡️ Panel Supervisor';
+      adminLink.classList.remove('hidden');
+      if (footerGrid) {
+        footerGrid.classList.remove('grid-cols-1');
+        footerGrid.classList.add('grid-cols-2');
+      }
+      return;
+    }
     if (adminLink) adminLink.classList.add('hidden');
     if (footerGrid) {
       footerGrid.classList.remove('grid-cols-2');
@@ -516,7 +525,10 @@ function populateAdminTeacherSwitcher(preferredName = null) {
     return;
   }
   bar.classList.remove('hidden');
-  if (adminLink) adminLink.classList.remove('hidden');
+  if (adminLink) {
+    adminLink.textContent = 'Panel Admin';
+    adminLink.classList.remove('hidden');
+  }
   if (footerGrid) {
     footerGrid.classList.remove('grid-cols-1');
     footerGrid.classList.add('grid-cols-2');
@@ -528,8 +540,48 @@ function populateAdminTeacherSwitcher(preferredName = null) {
   if (chosen && state.allTeachers.includes(chosen)) sel.value = chosen;
 }
 
+async function promptDualRoleChoice(teacherObj) {
+  const scope = teacherObj?.supervisor_alcance || {};
+  const semTxt = scope.all_semestres !== false ? 'todos los semestres' : `${(scope.semestres || []).length} semestre(s)`;
+  const curTxt = scope.all_cursos !== false ? 'todos los cursos' : `${(scope.cursos || []).length} curso(s)`;
+  const choice = await Swal.fire({
+    icon: 'question',
+    title: '¿Cómo deseas ingresar?',
+    width: 480,
+    allowOutsideClick: false,
+    allowEscapeKey: false,
+    html: `<div class="text-xs text-slate-600 space-y-3 text-left">
+      <p>Tu cuenta (<strong>${escapeHtml(teacherObj.nombre_completo || '')}</strong>) tiene acceso tanto como <strong>Docente</strong> como <strong>Supervisor</strong>.</p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+        <div class="rounded-xl border border-blue-200 bg-blue-50/70 p-3">
+          <div class="font-bold text-blue-900 text-xs">🎓 Modo Docente</div>
+          <div class="text-[11px] text-blue-800/90 mt-1">Ver tus cursos asignados, llenar informes y subir evidencias a Drive.</div>
+        </div>
+        <div class="rounded-xl border border-teal-200 bg-teal-50/70 p-3">
+          <div class="font-bold text-teal-900 text-xs">🛡️ Modo Supervisor</div>
+          <div class="text-[11px] text-teal-800/90 mt-1">Consultar reportes, evidencias y exportar Excel (${escapeHtml(semTxt)} · ${escapeHtml(curTxt)}).</div>
+        </div>
+      </div>
+    </div>`,
+    showDenyButton: true,
+    confirmButtonText: '🎓 Ingresar como Docente',
+    denyButtonText: '🛡️ Ingresar como Supervisor',
+    confirmButtonColor: '#1D4ED8',
+    denyButtonColor: '#0F766E'
+  });
+  return choice.isDenied ? 'supervisor' : 'docente';
+}
+
 async function enterPortalWithTeacher(teacherObj, preferredDocente = null, returnTo = null) {
   state.isAdmin = teacherObj.rol === 'admin';
+  state.isSupervisor = !state.isAdmin && (teacherObj.rol === 'supervisor' || Boolean(teacherObj.es_supervisor));
+
+  // Supervisor puro (sin cursos de docente): ir directo al Panel de Supervisión
+  if (teacherObj.rol === 'supervisor') {
+    window.location.replace('reporte.html');
+    return;
+  }
+
   if (state.isAdmin) {
     if (returnTo === 'reporte') {
       window.location.replace('reporte.html');
@@ -541,6 +593,10 @@ async function enterPortalWithTeacher(teacherObj, preferredDocente = null, retur
     populateAdminTeacherSwitcher(target);
     if (target) await loadTeacherWorkspace(target);
   } else {
+    if (returnTo === 'reporte' && state.isSupervisor) {
+      window.location.replace('reporte.html');
+      return;
+    }
     populateAdminTeacherSwitcher();
     state.teacher = teacherObj;
     await loadTeacherWorkspace(state.teacher.nombre_completo);
@@ -878,6 +934,17 @@ async function handleLoginSubmit() {
       openForcePasswordModal({ mode: 'session', user: json.teacher });
       return;
     }
+    if (json.teacher.rol === 'supervisor') {
+      window.location.replace('reporte.html');
+      return;
+    }
+    if (json.teacher.rol === 'docente' && json.teacher.es_supervisor) {
+      const picked = await promptDualRoleChoice(json.teacher);
+      if (picked === 'supervisor') {
+        window.location.replace('reporte.html');
+        return;
+      }
+    }
     await enterPortalWithTeacher(json.teacher);
   } catch (err) {
     if (errEl) errEl.textContent = err.message;
@@ -899,6 +966,7 @@ document.getElementById('guestPasswordInput')?.addEventListener('keypress', (e) 
 async function performLogout() {
   await fetch('/api/logout', { method: 'POST' });
   state.isAdmin = false;
+  state.isSupervisor = false;
   state.teacher = null;
   state.courses = [];
   populateAdminTeacherSwitcher();

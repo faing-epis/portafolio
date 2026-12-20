@@ -42,6 +42,13 @@ const st = {
     gen_rep: { key: 'updated_at', dir: 'desc' }
   },
   adminUser: null,
+  isAdmin: false,
+  isSupervisor: false,
+  supervisorScope: { all_semestres: true, semestres: [], all_cursos: true, cursos: [] },
+  allSemestresMeta: [],
+  allCursosCatalog: [],
+  userModalSupSems: new Set(),
+  userModalSupCursos: new Set(),
   initialLoaded: false,
   rows: [],
   auditLogs: [],
@@ -193,7 +200,130 @@ window.toggleMobileSidebar = (open) => {
   document.getElementById('mobileSidebarBackdrop').classList.toggle('hidden', !open);
 };
 
-// ---- Autenticación Admin ----
+// ---- Autenticación Admin / Supervisor ----
+function normalizeSupScope(raw) {
+  let obj = raw;
+  if (typeof obj === 'string') {
+    try { obj = JSON.parse(obj); } catch { obj = {}; }
+  }
+  if (!obj || typeof obj !== 'object') obj = {};
+  const semestres = Array.isArray(obj.semestres)
+    ? [...new Set(obj.semestres.map((x) => String(x || '').trim()).filter(Boolean))]
+    : [];
+  const cursos = Array.isArray(obj.cursos)
+    ? [...new Set(obj.cursos.map((x) => String(x || '').trim().toUpperCase()).filter(Boolean))]
+    : [];
+  const all_semestres = obj.all_semestres === undefined ? semestres.length === 0 : Boolean(obj.all_semestres);
+  const all_cursos = obj.all_cursos === undefined ? cursos.length === 0 : Boolean(obj.all_cursos);
+  return {
+    all_semestres,
+    semestres: all_semestres ? [] : semestres,
+    all_cursos,
+    cursos: all_cursos ? [] : cursos
+  };
+}
+
+function formatSupervisorScopeLabel(rawScope) {
+  const sc = normalizeSupScope(rawScope);
+  const semTxt = sc.all_semestres
+    ? 'Todos los semestres'
+    : sc.semestres.length <= 3
+    ? `Semestre${sc.semestres.length > 1 ? 's' : ''}: ${sc.semestres.join(', ')}`
+    : `${sc.semestres.length} semestres`;
+  const curTxt = sc.all_cursos
+    ? 'Todos los cursos'
+    : sc.cursos.length <= 4
+    ? `Curso${sc.cursos.length > 1 ? 's' : ''}: ${sc.cursos.join(', ')}`
+    : `${sc.cursos.length} cursos asignados`;
+  return `${semTxt} · ${curTxt}`;
+}
+
+function formatSupervisorScopeMini(rawScope) {
+  const sc = normalizeSupScope(rawScope);
+  if (sc.all_semestres && sc.all_cursos) return 'Acceso total';
+  const parts = [];
+  if (!sc.all_semestres) parts.push(`${sc.semestres.length} sem.`);
+  if (!sc.all_cursos) parts.push(`${sc.cursos.length} curso${sc.cursos.length === 1 ? '' : 's'}`);
+  return parts.join(' · ') || 'Acceso total';
+}
+
+function canAccessReportPanel(teacher) {
+  return Boolean(teacher && (teacher.rol === 'admin' || teacher.rol === 'supervisor' || teacher.es_supervisor));
+}
+
+async function promptAdminDualRoleChoice(teacherObj) {
+  const res = await Swal.fire({
+    icon: 'question',
+    title: '¿Cómo deseas ingresar?',
+    width: 460,
+    html: `<div class="text-xs text-slate-600 space-y-2.5 text-left">
+      <p>Tu cuenta (<strong class="text-slate-800">${esc(teacherObj?.nombre_completo || '')}</strong>) tiene acceso como <strong>Docente</strong> y como <strong>Supervisor</strong>.</p>
+      <div class="rounded-xl bg-teal-50/70 border border-teal-200/80 p-2.5 text-[11px] text-teal-900">
+        <strong>🛡️ Modo Supervisor:</strong> consulta reportes, evidencias, informes generados y exportaciones a Excel en tus cursos autorizados (solo lectura).
+      </div>
+      <div class="rounded-xl bg-blue-50/70 border border-blue-200/80 p-2.5 text-[11px] text-blue-900">
+        <strong>🎓 Portal Docente:</strong> gestiona y sube los informes de tus propios cursos asignados.
+      </div>
+    </div>`,
+    showDenyButton: true,
+    showCancelButton: false,
+    allowOutsideClick: false,
+    allowEscapeKey: false,
+    confirmButtonText: '🛡️ Ingresar como Supervisor',
+    denyButtonText: '🎓 Ir al Portal Docente',
+    confirmButtonColor: '#0F766E',
+    denyButtonColor: '#1D4ED8'
+  });
+  return res.isDenied ? 'docente' : 'supervisor';
+}
+
+function applyViewerRoleUI() {
+  const user = st.adminUser;
+  const isSup = st.isSupervisor;
+  const isPureSup = user?.rol === 'supervisor';
+  const isDualSup = user?.rol === 'docente' && Boolean(user?.es_supervisor);
+
+  const brandTitle = document.getElementById('adminSidebarBrandTitle');
+  if (brandTitle) brandTitle.textContent = isSup ? 'EPIS · Supervisor' : 'EPIS · Admin';
+
+  const roleLbl = document.getElementById('adminSessionRoleLabel');
+  if (roleLbl) {
+    roleLbl.textContent = isDualSup ? '● Docente · Supervisor' : isSup ? '● Supervisor' : '● Sesión activa';
+  }
+
+  const gestionSec = document.getElementById('adminGestionNavSection');
+  if (gestionSec) gestionSec.classList.toggle('hidden', isSup);
+
+  const portalLink = document.getElementById('adminPortalLink');
+  if (portalLink) {
+    if (isPureSup) {
+      portalLink.classList.add('hidden');
+    } else {
+      portalLink.classList.remove('hidden');
+      portalLink.textContent = isDualSup ? '🎓 Ir a mi Portal Docente' : '↗ Ir al Portal Docente';
+    }
+  }
+
+  const scopeBanner = document.getElementById('supervisorScopeBanner');
+  const scopeSum = document.getElementById('supervisorScopeSummary');
+  if (scopeBanner) {
+    scopeBanner.classList.toggle('hidden', !isSup);
+    if (isSup && scopeSum) {
+      scopeSum.textContent = formatSupervisorScopeLabel(st.supervisorScope);
+    }
+  }
+
+  const btnSyncSem = document.getElementById('btnSyncDriveSem');
+  if (btnSyncSem) btnSyncSem.classList.toggle('hidden', isSup);
+
+  const genBulkBar = document.getElementById('genRepBulkBar');
+  if (genBulkBar) genBulkBar.classList.toggle('hidden', isSup);
+
+  document.querySelectorAll('.genstatus-btn[data-genstatus="regenerated"], .genstatus-btn[data-genstatus="not_regenerated"]').forEach((el) => {
+    el.classList.toggle('hidden', isSup);
+  });
+}
+
 async function checkAdminAuth() {
   const qs = new URLSearchParams(window.location.search);
   if (qs.get('reset')) {
@@ -202,7 +332,7 @@ async function checkAdminAuth() {
   }
   try {
     const res = await fetch('/api/session').then((r) => r.json());
-    if (res.authenticated && res.teacher && res.teacher.rol === 'admin') {
+    if (res.authenticated && canAccessReportPanel(res.teacher)) {
       if (res.teacher.must_change_password) {
         window.location.replace('index.html?returnTo=reporte');
         return;
@@ -259,10 +389,17 @@ async function submitAdminLogin() {
     });
     const json = await res.json();
     if (!res.ok || !json.success) throw new Error(json.message || 'Credenciales incorrectas.');
-    if (json.teacher.rol !== 'admin') throw new Error('Esta cuenta no tiene permisos de administrador.');
+    if (!canAccessReportPanel(json.teacher)) throw new Error('Esta cuenta no tiene permisos de administrador ni supervisor.');
     if (json.teacher.must_change_password) {
       window.location.href = 'index.html?returnTo=reporte';
       return;
+    }
+    if (json.teacher.rol === 'docente' && Boolean(json.teacher.es_supervisor)) {
+      const choice = await promptAdminDualRoleChoice(json.teacher);
+      if (choice === 'docente') {
+        window.location.href = 'index.html';
+        return;
+      }
     }
     enterAdminApp(json.teacher);
   } catch (err) {
@@ -287,18 +424,26 @@ document.getElementById('adminLoginPass').addEventListener('keypress', (e) => {
 window.adminLogout = async () => {
   await fetch('/api/logout', { method: 'POST' });
   st.adminUser = null;
+  st.isAdmin = false;
+  st.isSupervisor = false;
+  st.supervisorScope = normalizeSupScope(null);
   st.initialLoaded = false;
   showAdminLoginGate();
 };
 
 async function enterAdminApp(adminUser) {
   st.adminUser = adminUser;
+  st.isAdmin = adminUser?.rol === 'admin';
+  st.isSupervisor = !st.isAdmin;
+  st.supervisorScope = normalizeSupScope(adminUser?.supervisor_alcance);
+
   if (!st.initialLoaded) {
-    showSplash('Cargando semestre y tablero de cumplimiento...');
+    showSplash(st.isSupervisor ? 'Cargando vista de supervisor y cursos asignados...' : 'Cargando semestre y tablero de cumplimiento...');
   }
   document.getElementById('adminLoginGate').classList.add('hidden');
   document.getElementById('adminDisplayName').textContent = adminUser.nombre_completo;
   document.getElementById('adminAvatarInitials').textContent = initials(adminUser.nombre_completo);
+  applyViewerRoleUI();
   switchSection('cumplimiento');
 
   let cachedSem = semesterSel.value || '2026-2';
@@ -306,6 +451,11 @@ async function enterAdminApp(adminUser) {
     const saved = localStorage.getItem('epis_default_semestre');
     if (saved) cachedSem = saved;
   } catch {}
+  if (st.isSupervisor && !st.supervisorScope.all_semestres && st.supervisorScope.semestres.length) {
+    if (!st.supervisorScope.semestres.includes(cachedSem)) {
+      cachedSem = st.supervisorScope.semestres[0];
+    }
+  }
   const activeType = reportTypeSel.value || 'entryTest';
 
   const [initSettled, dashSettled] = await Promise.allSettled([
@@ -319,10 +469,20 @@ async function enterAdminApp(adminUser) {
     const defSem = initData.defaultSemestre || '2026-2';
     st.defaultSemestre = defSem;
     try { localStorage.setItem('epis_default_semestre', defSem); } catch {}
-    semesterSel.innerHTML = initData.semestres
+    let allowedSems = initData.semestres;
+    if (st.isSupervisor && !st.supervisorScope.all_semestres) {
+      const setAllowed = new Set(st.supervisorScope.semestres);
+      allowedSems = initData.semestres.filter((s) => setAllowed.has(s.codigo));
+      if (!allowedSems.length && st.supervisorScope.semestres.length) {
+        allowedSems = st.supervisorScope.semestres.map((c) => ({ codigo: c, nombre: `Semestre ${c}` }));
+      }
+    }
+    semesterSel.innerHTML = allowedSems
       .map((s) => `<option value="${esc(s.codigo)}">Semestre ${esc(s.codigo)}${s.codigo === defSem ? ' ★' : ''}</option>`)
       .join('');
-    targetSem = initData.semestres.some((s) => s.codigo === defSem) ? defSem : initData.semestres[0].codigo;
+    targetSem = allowedSems.some((s) => s.codigo === defSem)
+      ? defSem
+      : allowedSems[0]?.codigo || cachedSem;
     semesterSel.value = targetSem;
   }
 
@@ -332,7 +492,11 @@ async function enterAdminApp(adminUser) {
       : null;
 
   await loadAllData(prefetchedDash);
-  Promise.allSettled([loadUsersAdmin(), loadHistoryCalendar(true), loadCargaAdmin()]);
+  if (st.isAdmin) {
+    Promise.allSettled([loadUsersAdmin(), loadHistoryCalendar(true), loadCargaAdmin()]);
+  } else {
+    Promise.allSettled([loadHistoryCalendar(true)]);
+  }
 }
 
 const ALL_CONTENT_VIEWS = ['panorama', 'detalle', 'auditoria', 'matriz', 'silabos', 'usuarios', 'carga', 'historial', 'cursos_revision', 'informes_generados'];
@@ -370,6 +534,9 @@ function applyActiveSubTabView() {
 }
 
 window.switchSection = (section) => {
+  if (st.isSupervisor && ['usuarios', 'gestion_drive', 'cursos_revision'].includes(section)) {
+    section = 'cumplimiento';
+  }
   st.section = section;
   document.querySelectorAll('.sec-nav').forEach((b) => {
     const act = b.dataset.sec === section;
@@ -381,7 +548,12 @@ window.switchSection = (section) => {
   const titles = {
     cumplimiento: ['Cumplimiento de Informes', 'Panorama general, secciones asignadas y actividad reciente'],
     auditoria_drive: ['Evidencias y Control de Sílabos', 'Matriz de 45 carpetas en Drive y verificación de sílabos'],
-    informes_generados: ['Informes Generados y Plantillas', 'Inspecciona los informes creados y regéneralos desde la plantilla actual sin notificar al docente'],
+    informes_generados: [
+      st.isSupervisor ? 'Informes Generados' : 'Informes Generados y Plantillas',
+      st.isSupervisor
+        ? 'Consulta y descarga los informes generados de tus cursos autorizados'
+        : 'Inspecciona los informes creados y regéneralos desde la plantilla actual sin notificar al docente'
+    ],
     usuarios: ['Usuarios y Docentes', 'Cuentas, datos institucionales, contraseñas y vista docente'],
     gestion_drive: ['Carga Académica', 'Paso 1: Semestre · Paso 2: Asignar o Importar · Paso 3: Generar Drive'],
     cursos_revision: ['Cursos y Control de Revisión', 'Define por semestre qué cursos y secciones corresponden a revisión de portafolio'],
@@ -395,9 +567,9 @@ window.switchSection = (section) => {
 
   if (section === 'auditoria_drive') loadDetailedAuditData(false);
   if (section === 'informes_generados') loadGeneratedReportsAdmin();
-  if (section === 'usuarios') loadUsersAdmin();
-  if (section === 'gestion_drive') loadCargaAdmin();
-  if (section === 'cursos_revision') loadCursosRevisionAdmin();
+  if (section === 'usuarios' && st.isAdmin) loadUsersAdmin();
+  if (section === 'gestion_drive' && st.isAdmin) loadCargaAdmin();
+  if (section === 'cursos_revision' && st.isAdmin) loadCursosRevisionAdmin();
   if (section === 'historial') loadHistoryCalendar(false);
   toggleMobileSidebar(false);
 };
@@ -681,7 +853,7 @@ function renderTeacherGroups(rows) {
               </div>
               <div class="inline-flex items-center gap-1.5 shrink-0">
                 <button type="button" onclick="event.stopPropagation();openTeacherHistoryReport('${esc(doc).replace(/'/g, "\\'")}')" title="Ver cursos y porcentajes de todos los semestres" class="whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 text-[11px] font-semibold cursor-pointer"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-6m4 6V7m4 10v-3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>Reporte</button>
-                <a href="index.html?docente=${encodeURIComponent(doc)}&semestre=${encodeURIComponent(semesterSel.value)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Abrir el portal viendo como este docente" class="whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 text-[11px] font-semibold"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/><circle cx="12" cy="12" r="3"/></svg>Ver como</a>
+                ${st.isAdmin ? `<a href="index.html?docente=${encodeURIComponent(doc)}&semestre=${encodeURIComponent(semesterSel.value)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="Abrir el portal viendo como este docente" class="whitespace-nowrap inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 text-[11px] font-semibold"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/><circle cx="12" cy="12" r="3"/></svg>Ver como</a>` : ''}
               </div>
             </div>
           </td>
@@ -760,6 +932,8 @@ async function loadUsersAdmin() {
     const res = await fetch('/api/admin/users').then((r) => r.json());
     if (!res.success) return;
     st.users = res.users || [];
+    if (Array.isArray(res.semestres) && res.semestres.length) st.allSemestresMeta = res.semestres;
+    if (Array.isArray(res.cursos) && res.cursos.length) st.allCursosCatalog = res.cursos;
     document.getElementById('navUsersBadge').textContent = st.users.length;
     renderUsersTable();
   } catch (err) {
@@ -782,13 +956,36 @@ window.renderUsersTable = () => {
   }
   const q = (st.searchQuery || document.getElementById('usersSearchInput')?.value || '').trim().toLowerCase();
   const filtered = q
-    ? st.users.filter((u) => `${u.nombre_completo} ${u.usuario} ${u.correo_institucional} ${u.rol} ${u.activo ? 'activo' : 'inactivo'}`.toLowerCase().includes(q))
+    ? st.users.filter((u) => `${u.nombre_completo} ${u.usuario} ${u.correo_institucional} ${u.rol} ${u.es_supervisor ? 'supervisor' : ''} ${u.activo ? 'activo' : 'inactivo'}`.toLowerCase().includes(q))
     : st.users;
   const s = st.sort.usuarios;
   const list = [...filtered].sort((a, b) => compareValues(s.key === 'activo' ? (a.activo ? 1 : 0) : a[s.key], s.key === 'activo' ? (b.activo ? 1 : 0) : b[s.key], s.dir));
   document.getElementById('usersTableBody').innerHTML = list
-    .map(
-      (u) => `
+    .map((u) => {
+      const isSupUser = u.rol === 'supervisor' || (u.rol === 'docente' && Boolean(u.es_supervisor));
+      const scopeTip = isSupUser ? formatSupervisorScopeLabel(u.supervisor_alcance) : '';
+      const scopeMini = isSupUser ? formatSupervisorScopeMini(u.supervisor_alcance) : '';
+      let roleHtml = '';
+      if (u.rol === 'admin') {
+        roleHtml = '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200">Admin</span>';
+      } else if (u.rol === 'supervisor') {
+        roleHtml = `<div class="inline-flex flex-col items-center gap-0.5" title="${esc(scopeTip)}">
+          <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-50 text-teal-800 border border-teal-200 whitespace-nowrap">🛡️ Supervisor</span>
+          <span class="text-[9.5px] text-teal-700/90 font-medium">${esc(scopeMini)}</span>
+        </div>`;
+      } else if (u.es_supervisor) {
+        roleHtml = `<div class="inline-flex flex-col items-center gap-0.5" title="${esc(scopeTip)}">
+          <div class="inline-flex items-center gap-1">
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700">Docente</span>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-50 text-teal-800 border border-teal-200 whitespace-nowrap">🛡️ Sup.</span>
+          </div>
+          <span class="text-[9.5px] text-teal-700/90 font-medium">${esc(scopeMini)}</span>
+        </div>`;
+      } else {
+        roleHtml = '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700">Docente</span>';
+      }
+      const isDocente = u.rol === 'docente';
+      return `
       <tr class="hover:bg-slate-50/70">
         <td class="py-3 pl-5 pr-3 min-w-[230px]">
           <div class="flex items-center gap-3">
@@ -802,9 +999,7 @@ window.renderUsersTable = () => {
         <td class="py-3 px-3 font-medium text-blue-700 whitespace-nowrap text-xs">${esc(u.usuario || '')}</td>
         <td class="py-3 px-3 text-slate-600 text-xs">${esc(u.correo_institucional || '—')}</td>
         <td class="py-3 px-3 text-slate-600 tabular-nums whitespace-nowrap text-xs">${esc(u.telefono || '—')}</td>
-        <td class="py-3 px-3 text-center">
-          <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${u.rol === 'admin' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-700'}">${u.rol === 'admin' ? 'Admin' : 'Docente'}</span>
-        </td>
+        <td class="py-3 px-3 text-center">${roleHtml}</td>
         <td class="py-3 px-3 text-center">
           <div class="inline-flex flex-col items-center gap-1">
             <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${u.activo ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'}">${u.activo ? 'Activo' : 'Inactivo'}</span>
@@ -813,14 +1008,140 @@ window.renderUsersTable = () => {
         </td>
         <td class="py-3 pl-3 pr-5 text-right whitespace-nowrap text-xs">
           <div class="inline-flex items-center gap-1.5">
-            ${u.rol !== 'admin' ? `<button onclick="openTeacherHistoryReport('${esc(u.nombre_completo).replace(/'/g, "\\'")}')" type="button" title="Ver cursos y porcentajes por semestre" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200/80 hover:bg-emerald-100 font-semibold cursor-pointer"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-6m4 6V7m4 10v-3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>Reporte</button>` : ''}
-            ${u.rol !== 'admin' ? `<a href="index.html?docente=${encodeURIComponent(u.nombre_completo)}&semestre=${encodeURIComponent(semesterSel.value)}" target="_blank" rel="noopener" title="Abrir el portal viendo como este docente" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-semibold"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/><circle cx="12" cy="12" r="3"/></svg>Ver como</a>` : ''}
+            ${isDocente ? `<button onclick="openTeacherHistoryReport('${esc(u.nombre_completo).replace(/'/g, "\\'")}')" type="button" title="Ver cursos y porcentajes por semestre" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200/80 hover:bg-emerald-100 font-semibold cursor-pointer"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-6m4 6V7m4 10v-3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>Reporte</button>` : ''}
+            ${isDocente ? `<a href="index.html?docente=${encodeURIComponent(u.nombre_completo)}&semestre=${encodeURIComponent(semesterSel.value)}" target="_blank" rel="noopener" title="Abrir el portal viendo como este docente" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-semibold"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/><circle cx="12" cy="12" r="3"/></svg>Ver como</a>` : ''}
             ${u.activo ? `<button onclick="sendUserResetLink('${u.id}')" type="button" title="Generar y enviar enlace de restablecimiento" class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 hover:bg-amber-100 font-semibold">Restablecer</button>` : ''}
             <button onclick="openUserModal('${u.id}')" type="button" class="px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-semibold">Editar</button>
           </div>
         </td>
-      </tr>`
-    )
+      </tr>`;
+    })
+    .join('');
+};
+
+function getAvailableSemestersForPicker() {
+  if (st.allSemestresMeta?.length) return st.allSemestresMeta;
+  if (st.cargaData?.semestres?.length) return st.cargaData.semestres;
+  return Array.from(semesterSel?.options || []).map((o) => ({ codigo: o.value, nombre: o.textContent }));
+}
+
+function getAvailableCoursesForPicker() {
+  if (st.allCursosCatalog?.length) return st.allCursosCatalog;
+  if (st.cargaData?.cursos?.length) return st.cargaData.cursos;
+  const map = {};
+  (st.rows || []).forEach((r) => {
+    if (r.codigo && !map[r.codigo]) map[r.codigo] = { codigo: r.codigo, nombre: r.curso || '', ciclo: r.ciclo || '' };
+  });
+  return Object.values(map).sort((a, b) => compareValues(a.codigo, b.codigo, 'asc'));
+}
+
+window.toggleSupervisorFormUI = () => {
+  const rol = document.getElementById('u_rol')?.value || 'docente';
+  const sec = document.getElementById('uSupervisorSection');
+  const chk = document.getElementById('u_es_supervisor');
+  const box = document.getElementById('uSupervisorScopeBox');
+  const hint = document.getElementById('uSupRoleHint');
+  if (!sec || !chk || !box) return;
+
+  if (rol === 'admin') {
+    sec.classList.add('hidden');
+    return;
+  }
+  sec.classList.remove('hidden');
+
+  if (rol === 'supervisor') {
+    chk.checked = true;
+    chk.disabled = true;
+    if (hint) hint.textContent = 'Supervisor exclusivo: al ingresar entrará directamente al Panel de Reportes en modo solo lectura.';
+  } else {
+    chk.disabled = false;
+    if (hint) hint.textContent = 'Si está marcado, al iniciar sesión el sistema preguntará si desea ingresar como Docente o como Supervisor.';
+  }
+
+  box.classList.toggle('hidden', !chk.checked);
+  if (chk.checked) renderSupervisorScopePickers();
+};
+
+window.toggleSupSem = (code, checked) => {
+  if (checked) st.userModalSupSems.add(code);
+  else st.userModalSupSems.delete(code);
+};
+
+window.toggleSupCurso = (code, checked) => {
+  const up = String(code || '').toUpperCase();
+  if (checked) st.userModalSupCursos.add(up);
+  else st.userModalSupCursos.delete(up);
+  const cnt = document.getElementById('u_sup_cursos_count');
+  if (cnt) cnt.textContent = `${st.userModalSupCursos.size} sel.`;
+};
+
+window.clearSupervisorSelectedCourses = () => {
+  st.userModalSupCursos.clear();
+  renderSupervisorCoursesList();
+};
+
+window.renderSupervisorScopePickers = () => {
+  const allSems = Boolean(document.getElementById('u_sup_all_sems')?.checked);
+  const semsList = document.getElementById('u_sup_sems_list');
+  if (semsList) {
+    semsList.classList.toggle('hidden', allSems);
+    if (!allSems) {
+      const sems = getAvailableSemestersForPicker();
+      semsList.innerHTML = sems.length
+        ? sems
+            .map((s) => {
+              const checked = st.userModalSupSems.has(s.codigo);
+              return `<label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                checked ? 'bg-teal-50 border-teal-300 text-teal-900' : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-teal-200'
+              }">
+                <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleSupSem('${esc(s.codigo)}', this.checked); renderSupervisorScopePickers();" class="accent-teal-600" />
+                <span>${esc(s.codigo)}</span>
+              </label>`;
+            })
+            .join('')
+        : '<span class="text-[11px] text-slate-400">Sin semestres cargados.</span>';
+    }
+  }
+
+  const allCursos = Boolean(document.getElementById('u_sup_all_cursos')?.checked);
+  const cursosWrap = document.getElementById('u_sup_cursos_wrap');
+  if (cursosWrap) {
+    cursosWrap.classList.toggle('hidden', allCursos);
+    if (!allCursos) renderSupervisorCoursesList();
+  }
+};
+
+window.renderSupervisorCoursesList = () => {
+  const listEl = document.getElementById('u_sup_cursos_list');
+  const cntEl = document.getElementById('u_sup_cursos_count');
+  if (cntEl) cntEl.textContent = `${st.userModalSupCursos.size} sel.`;
+  if (!listEl) return;
+
+  const q = (document.getElementById('u_sup_cursos_search')?.value || '').trim().toLowerCase();
+  const catalog = getAvailableCoursesForPicker();
+  const filtered = catalog.filter((c) => !q || `${c.codigo} ${c.nombre || ''} ${c.ciclo || ''}`.toLowerCase().includes(q));
+  const sorted = [...filtered].sort((a, b) => {
+    const aSel = st.userModalSupCursos.has(String(a.codigo || '').toUpperCase()) ? 0 : 1;
+    const bSel = st.userModalSupCursos.has(String(b.codigo || '').toUpperCase()) ? 0 : 1;
+    return aSel - bSel || compareValues(a.codigo, b.codigo, 'asc');
+  });
+
+  if (!sorted.length) {
+    listEl.innerHTML = '<div class="p-3 text-center text-[11px] text-slate-400">Sin cursos que coincidan con la búsqueda.</div>';
+    return;
+  }
+
+  listEl.innerHTML = sorted
+    .map((c) => {
+      const code = String(c.codigo || '').toUpperCase();
+      const checked = st.userModalSupCursos.has(code);
+      return `<label class="flex items-center gap-2 px-2.5 py-1.5 text-[11px] cursor-pointer hover:bg-teal-50/40 ${checked ? 'bg-teal-50/60' : ''}">
+        <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleSupCurso('${esc(code)}', this.checked)" class="accent-teal-600 shrink-0" />
+        <span class="font-bold text-blue-700 tabular-nums shrink-0">${esc(code)}</span>
+        <span class="text-slate-700 truncate flex-1">${esc(c.nombre || '')}</span>
+        ${c.ciclo ? `<span class="text-[10px] text-slate-400 shrink-0">C.${esc(c.ciclo)}</span>` : ''}
+      </label>`;
+    })
     .join('');
 };
 
@@ -841,6 +1162,20 @@ window.openUserModal = (userId = null) => {
   document.getElementById('u_activo').checked = u ? !!u.activo : true;
   document.getElementById('u_must_change').checked = u ? !!u.must_change_password : true;
   document.getElementById('u_send_reset_chk').checked = false;
+
+  const supScope = normalizeSupScope(u?.supervisor_alcance);
+  const supChk = document.getElementById('u_es_supervisor');
+  if (supChk) supChk.checked = Boolean(u?.rol === 'supervisor' || u?.es_supervisor);
+  const allSemsEl = document.getElementById('u_sup_all_sems');
+  if (allSemsEl) allSemsEl.checked = supScope.all_semestres;
+  const allCursosEl = document.getElementById('u_sup_all_cursos');
+  if (allCursosEl) allCursosEl.checked = supScope.all_cursos;
+  st.userModalSupSems = new Set(supScope.semestres);
+  st.userModalSupCursos = new Set(supScope.cursos);
+  const supSearch = document.getElementById('u_sup_cursos_search');
+  if (supSearch) supSearch.value = '';
+  window.toggleSupervisorFormUI();
+
   window.toggleUserResetMode();
   document.getElementById('userModalError').textContent = '';
 
@@ -1002,12 +1337,35 @@ window.saveUserModal = async () => {
     return;
   }
 
+  const rol = document.getElementById('u_rol').value;
+  const esSupervisor = rol === 'supervisor' || (rol === 'docente' && Boolean(document.getElementById('u_es_supervisor')?.checked));
+  const supAllSems = Boolean(document.getElementById('u_sup_all_sems')?.checked);
+  const supAllCursos = Boolean(document.getElementById('u_sup_all_cursos')?.checked);
+  const supSemestres = supAllSems ? [] : [...st.userModalSupSems];
+  const supCursos = supAllCursos ? [] : [...st.userModalSupCursos];
+
+  if (esSupervisor && !supAllSems && !supSemestres.length) {
+    errEl.textContent = 'Selecciona al menos un semestre autorizado para el Supervisor (o marca "Todos los semestres").';
+    return;
+  }
+  if (esSupervisor && !supAllCursos && !supCursos.length) {
+    errEl.textContent = 'Selecciona al menos un curso autorizado para el Supervisor (o marca "Todos los cursos").';
+    return;
+  }
+
   const manualPassword = document.getElementById('u_password').value;
   const body = {
     id: document.getElementById('u_id').value || null,
     nombre_completo: document.getElementById('u_nombre').value.trim(),
     usuario: document.getElementById('u_usuario').value.trim(),
-    rol: document.getElementById('u_rol').value,
+    rol,
+    es_supervisor: rol === 'admin' ? false : esSupervisor,
+    supervisor_alcance: {
+      all_semestres: supAllSems,
+      semestres: supSemestres,
+      all_cursos: supAllCursos,
+      cursos: supCursos
+    },
     grado_academico: document.getElementById('u_grado').value.trim(),
     correo_institucional: document.getElementById('u_correo').value.trim(),
     telefono: document.getElementById('u_telefono').value.trim(),
@@ -2555,13 +2913,15 @@ window.openEvidenceDrawer = (idUnico, highlightKey = null, focusCategory = null)
         </div>
         <div class="flex flex-wrap items-center gap-2">
           ${row.firma_drive_url ? `<a href="${esc(row.firma_drive_url)}" target="_blank" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold hover:bg-emerald-100">✓ Firma registrada ↗</a>` : '<span class="px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold">Firma pendiente</span>'}
-          <button type="button" id="btnSyncSingleCourseDrive" onclick="syncSingleCourseDrive('${esc(row.id_unico)}')" title="Consultar Google Drive en tiempo real para este curso" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-[11px] font-semibold transition-colors cursor-pointer">🔄 Sincronizar Drive</button>
+          ${st.isAdmin ? `<button type="button" id="btnSyncSingleCourseDrive" onclick="syncSingleCourseDrive('${esc(row.id_unico)}')" title="Consultar Google Drive en tiempo real para este curso" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-[11px] font-semibold transition-colors cursor-pointer">🔄 Sincronizar Drive</button>` : ''}
           ${row.drive_course_folder_url ? `<a href="${esc(row.drive_course_folder_url)}" target="_blank" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold shadow-2xs transition-colors">Abrir carpeta Drive ↗</a>` : ''}
         </div>
       </div>
       ${(() => {
         if (!row.last_drive_sync_at) {
-          return '<div class="text-[11px] text-amber-700">Aún no sincronizado desde Drive en el sistema actual. Usa <strong>Sincronizar Drive</strong> para leer los archivos reales.</div>';
+          return st.isAdmin
+            ? '<div class="text-[11px] text-amber-700">Aún no sincronizado desde Drive en el sistema actual. Usa <strong>Sincronizar Drive</strong> para leer los archivos reales.</div>'
+            : '<div class="text-[11px] text-slate-500">Conteo basado en el último registro guardado del docente.</div>';
         }
         const dt = formatLimaDateTime(row.last_drive_sync_at);
         return `<div class="text-[11px] text-slate-500">Última lectura de Drive: <strong class="text-slate-700">${esc(dt.fecha)}${dt.hora ? ' · ' + esc(dt.hora) : ''}</strong></div>`;
@@ -4483,9 +4843,9 @@ function renderSyncDriveHistoryDrawer() {
             })
             .join('')}
         </div>
-        <button type="button" onclick="openSyncDriveSemesterModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-[11px] font-semibold transition-colors cursor-pointer">
+        ${st.isAdmin ? `<button type="button" onclick="openSyncDriveSemesterModal()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 text-[11px] font-semibold transition-colors cursor-pointer">
           🔄 Nueva sync
-        </button>
+        </button>` : ''}
       </div>
     </div>`;
 
@@ -4883,10 +5243,15 @@ function renderTeacherHistoryReportDrawer() {
               </div>`
             : '<div></div>'
         }
-        <button type="button" onclick="printTeacherHistoryPdf()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50/80 hover:bg-blue-100/80 text-blue-700 border border-blue-200/80 text-[11px] font-semibold transition-colors shrink-0 cursor-pointer">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6z"/></svg>
-          Informe PDF
-        </button>
+        <div class="inline-flex items-center gap-1.5 shrink-0">
+          <button type="button" onclick="exportTeacherHistoryExcel()" title="Descargar reporte del docente en Excel (.xlsx)" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200/90 text-[11px] font-semibold transition-colors cursor-pointer">
+            📊 Excel
+          </button>
+          <button type="button" onclick="printTeacherHistoryPdf()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50/80 hover:bg-blue-100/80 text-blue-700 border border-blue-200/80 text-[11px] font-semibold transition-colors cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6z"/></svg>
+            Informe PDF
+          </button>
+        </div>
       </div>
     </div>`;
 
@@ -4946,10 +5311,10 @@ function renderTeacherHistoryReportDrawer() {
                   </div>
                   <div class="flex items-center gap-3">
                     <span class="text-xs font-bold ${pctCls} tabular-nums">${s.pct}% <span class="text-[11px] font-normal text-slate-400">(${s.doneDeliverables}/${s.totalDeliverables})</span></span>
-                    <a href="index.html?docente=${encodeURIComponent(teacherName)}&semestre=${encodeURIComponent(s.semestre)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 transition-colors">
+                    ${st.isAdmin ? `<a href="index.html?docente=${encodeURIComponent(teacherName)}&semestre=${encodeURIComponent(s.semestre)}" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 transition-colors">
                       <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/><circle cx="12" cy="12" r="3"/></svg>
                       Ver como
-                    </a>
+                    </a>` : ''}
                   </div>
                 </div>
                 <div class="w-full h-2 rounded-full bg-blue-100/75 overflow-hidden">
@@ -5321,7 +5686,9 @@ window.renderGeneratedReportsView = () => {
 
   const activeGroupKey = !typeF ? 'all' : typeF === 'entryTest' ? 'entryTest' : typeF === 'finalReport' ? 'finalReport' : 'portfolio';
 
+  const isSup = st.isSupervisor;
   if (kpiEl) {
+    kpiEl.className = isSup ? 'grid md:grid-cols-2 gap-3' : 'grid md:grid-cols-3 gap-3';
     const showEntrada = activeGroupKey === 'all' || activeGroupKey === 'entryTest';
     const showPort = activeGroupKey === 'all' || activeGroupKey === 'portfolio';
     const showFinal = activeGroupKey === 'all' || activeGroupKey === 'finalReport';
@@ -5344,7 +5711,7 @@ window.renderGeneratedReportsView = () => {
           <div class="text-[11px] font-medium text-slate-500">${esc(scopeTitle)}</div>
           <div class="text-xl font-bold text-slate-900 mt-0.5 tabular-nums">${scopeTotal} <span class="text-xs font-medium text-slate-400">${typeF || q ? `de ${totalAll} totales` : 'generados'}</span></div>
         </div>
-        <span class="px-2.5 py-1 rounded-full ${scopeRegen > 0 ? 'bg-teal-50 text-teal-800 border-teal-200' : 'bg-blue-50 text-blue-700 border-blue-200/80'} border text-[11px] font-semibold tabular-nums">${scopeRegen > 0 ? `✓ ${scopeRegen} reg.` : 'Con datos'}</span>
+        <span class="px-2.5 py-1 rounded-full ${!isSup && scopeRegen > 0 ? 'bg-teal-50 text-teal-800 border-teal-200' : 'bg-blue-50 text-blue-700 border-blue-200/80'} border text-[11px] font-semibold tabular-nums">${!isSup && scopeRegen > 0 ? `✓ ${scopeRegen} reg.` : 'Con datos'}</span>
       </div>
       <div class="bg-white rounded-2xl border border-slate-200/80 p-4 flex items-center justify-between gap-3">
         <div>
@@ -5353,7 +5720,10 @@ window.renderGeneratedReportsView = () => {
         </div>
         <span class="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[11px] font-semibold tabular-nums">${scopeTotal ? Math.round((scopeComp / scopeTotal) * 100) : 0}%</span>
       </div>
-      <div class="bg-white rounded-2xl border border-slate-200/80 p-3.5 space-y-2">
+      ${
+        isSup
+          ? ''
+          : `<div class="bg-white rounded-2xl border border-slate-200/80 p-3.5 space-y-2">
         <div class="flex items-center justify-between gap-2 flex-wrap">
           <span class="text-[10.5px] font-semibold text-slate-500">Plantilla${activeGroupKey === 'all' ? 's' : ''}:</span>
           <div class="flex flex-wrap items-center gap-1">${tplLinks || '<span class="text-[10.5px] text-slate-400">—</span>'}</div>
@@ -5362,22 +5732,27 @@ window.renderGeneratedReportsView = () => {
           <span class="text-[10.5px] font-semibold text-slate-500">Carpeta${activeGroupKey === 'all' ? 's' : ''} Drive:</span>
           <div class="flex flex-wrap items-center gap-1">${destLinks}</div>
         </div>
-      </div>`;
+      </div>`
+      }`;
   }
 
   const allVisibleSelected = visible.length > 0 && visible.every((r) => Boolean(st.genReports.selected[genRepKey(r)]));
 
   if (headEl) {
     headEl.innerHTML = `<tr class="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
-      <th class="py-3 pl-5 pr-2 w-9 text-center">
+      ${
+        isSup
+          ? ''
+          : `<th class="py-3 pl-5 pr-2 w-9 text-center">
         <input type="checkbox" ${allVisibleSelected ? 'checked' : ''} onchange="toggleGenRepSelectAll(this.checked)" aria-label="Seleccionar todos" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
-      </th>
-      ${thSort('gen_rep', 'typeLabel', 'Tipo', 'renderGeneratedReportsView', 'py-3 px-3 whitespace-nowrap')}
+      </th>`
+      }
+      ${thSort('gen_rep', 'typeLabel', 'Tipo', 'renderGeneratedReportsView', `py-3 ${isSup ? 'pl-5 pr-3' : 'px-3'} whitespace-nowrap`)}
       ${thSort('gen_rep', 'codigo_curso', 'Asignatura', 'renderGeneratedReportsView', 'py-3 px-3')}
       ${thSort('gen_rep', 'docente_nombre', 'Docente', 'renderGeneratedReportsView', 'py-3 px-3')}
       ${thSort('gen_rep', 'estado_informe', 'Estado', 'renderGeneratedReportsView', 'py-3 px-3 text-center whitespace-nowrap')}
       ${thSort('gen_rep', 'updated_at', 'Actualizado', 'renderGeneratedReportsView', 'py-3 px-3 whitespace-nowrap')}
-      <th class="py-3 pl-3 pr-5 text-right whitespace-nowrap">Informe / Acción</th>
+      <th class="py-3 pl-3 pr-5 text-right whitespace-nowrap">${isSup ? 'Informe' : 'Informe / Acción'}</th>
     </tr>`;
   }
 
@@ -5385,7 +5760,7 @@ window.renderGeneratedReportsView = () => {
   updateGenRepSelectionUi();
 
   if (!visible.length) {
-    bodyEl.innerHTML = '<tr><td colspan="7" class="py-10 text-center text-xs text-slate-500">No hay informes generados que coincidan con los filtros seleccionados.</td></tr>';
+    bodyEl.innerHTML = `<tr><td colspan="${isSup ? 6 : 7}" class="py-10 text-center text-xs text-slate-500">No hay informes generados que coincidan con los filtros seleccionados.</td></tr>`;
     return;
   }
 
@@ -5403,10 +5778,14 @@ window.renderGeneratedReportsView = () => {
 
       return `
         <tr class="hover:bg-slate-50/80 transition-colors">
-          <td class="py-2.5 pl-5 pr-2 text-center">
+          ${
+            isSup
+              ? ''
+              : `<td class="py-2.5 pl-5 pr-2 text-center">
             <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleGenRepRowSelect('${safeKey}', this.checked)" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer" />
-          </td>
-          <td class="py-2.5 px-3 whitespace-nowrap">
+          </td>`
+          }
+          <td class="py-2.5 ${isSup ? 'pl-5 pr-3' : 'px-3'} whitespace-nowrap">
             <span class="px-2 py-0.5 rounded-lg border text-[11px] font-semibold ${meta.badge}">${esc(meta.short)}</span>
           </td>
           <td class="py-2.5 px-3 min-w-[210px]">
@@ -5429,7 +5808,7 @@ window.renderGeneratedReportsView = () => {
                   isComp ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'
                 }">${esc(r.estado_informe)}</span>
                 ${
-                  regenDt
+                  !isSup && regenDt
                     ? `<span title="Regenerado desde plantilla · ${esc(regenDt.fecha)} ${esc(regenDt.hora)}" class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-teal-50/90 text-teal-600 border border-teal-200/70 shrink-0 cursor-help" aria-label="Regenerado"><svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg></span>`
                     : ''
                 }
@@ -5452,14 +5831,18 @@ window.renderGeneratedReportsView = () => {
                       } text-[11px] font-semibold transition-colors">${r.prev_drive_file_url ? '📄 Ver Nuevo ↗' : '📄 Ver Informe ↗'}</a>`
                     : '<span class="px-2 py-1 rounded-lg bg-slate-100 text-slate-400 text-[10.5px] font-medium">Sin archivo</span>'
                 }
-                <button type="button" id="btnRegen_${esc(r.reportType)}_${esc(r.id_unico)}" onclick="regenerateSingleReportAdmin('${safeType}','${safeId}')" title="Crear nuevo archivo desde la plantilla actual reutilizando los datos y firma guardados (sin notificar al docente)" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg ${
-                  regenDt
-                    ? 'bg-white hover:bg-teal-600 text-teal-700 hover:text-white border border-teal-200 hover:border-teal-600'
-                    : 'bg-teal-50 hover:bg-teal-600 text-teal-800 hover:text-white border border-teal-200 hover:border-teal-600'
-                } text-[11px] font-semibold transition-colors cursor-pointer">${regenDt ? '↻ Rehacer' : '🔄 Regenerar'}</button>
+                ${
+                  isSup
+                    ? ''
+                    : `<button type="button" id="btnRegen_${esc(r.reportType)}_${esc(r.id_unico)}" onclick="regenerateSingleReportAdmin('${safeType}','${safeId}')" title="Crear nuevo archivo desde la plantilla actual reutilizando los datos y firma guardados (sin notificar al docente)" class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg ${
+                        regenDt
+                          ? 'bg-white hover:bg-teal-600 text-teal-700 hover:text-white border border-teal-200 hover:border-teal-600'
+                          : 'bg-teal-50 hover:bg-teal-600 text-teal-800 hover:text-white border border-teal-200 hover:border-teal-600'
+                      } text-[11px] font-semibold transition-colors cursor-pointer">${regenDt ? '↻ Rehacer' : '🔄 Regenerar'}</button>`
+                }
               </div>
               ${
-                r.prev_drive_file_url
+                !isSup && r.prev_drive_file_url
                   ? `<a href="${esc(r.prev_drive_file_url)}" target="_blank" rel="noopener" title="Abrir copia anterior (enviada a papelera de Drive). Desaparece al pulsar Actualizar." class="text-[10px] text-slate-400 hover:text-rose-600 hover:underline transition-colors">🗑️ Ver anterior (papelera) ↗</a>`
                   : ''
               }
@@ -5700,6 +6083,322 @@ window.regenerateReportsBatch = async (mode = 'selected') => {
   } finally {
     setTopLoading(false);
   }
+};
+
+// ---- EXPORTACIÓN REAL A EXCEL (.xlsx) EN TODOS LOS REPORTES Y CONSULTAS ----
+function downloadExcelWorkbook(filename, sheets) {
+  if (typeof XLSX === 'undefined') {
+    Swal.fire({
+      icon: 'warning',
+      title: 'Librería Excel no disponible',
+      text: 'No se pudo cargar SheetJS (XLSX). Verifica tu conexión a internet o usa el botón CSV.'
+    });
+    return;
+  }
+  const wb = XLSX.utils.book_new();
+  const usedNames = new Set();
+  (sheets || []).forEach((s, idx) => {
+    const rawName = String(s.name || `Hoja${idx + 1}`).replace(/[\\/*?:[\]]/g, '').trim() || `Hoja${idx + 1}`;
+    let sheetName = rawName.slice(0, 31);
+    let suffix = 2;
+    while (usedNames.has(sheetName)) {
+      sheetName = `${rawName.slice(0, 28)}_${suffix++}`;
+    }
+    usedNames.add(sheetName);
+
+    const dataRows = Array.isArray(s.rows) && s.rows.length ? s.rows : [{ Información: 'Sin registros para los filtros seleccionados' }];
+    const ws = XLSX.utils.json_to_sheet(dataRows);
+    const keys = Object.keys(dataRows[0] || {});
+    ws['!cols'] = keys.map((k) => {
+      let maxLen = String(k).length;
+      dataRows.forEach((row) => {
+        const len = String(row[k] ?? '').length;
+        if (len > maxLen) maxLen = len;
+      });
+      return { wch: Math.min(Math.max(maxLen + 3, 10), 54) };
+    });
+    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+  });
+  XLSX.writeFile(wb, filename);
+}
+
+window.exportCumplimientoExcel = () => {
+  const rows = getFilteredRows();
+  const sem = semesterSel.value || st.defaultSemestre || '2026-2';
+  const typeVal = reportTypeSel.value || 'cumplimiento';
+  const typeLabel = reportTypeSel.options[reportTypeSel.selectedIndex]?.text || typeVal;
+
+  const byDoc = {};
+  rows.forEach((r) => {
+    if (!byDoc[r.docente]) byDoc[r.docente] = [];
+    byDoc[r.docente].push(r);
+  });
+  const resumenDocentes = Object.entries(byDoc)
+    .sort((a, b) => compareValues(a[0], b[0], 'asc'))
+    .map(([docente, list]) => {
+      const done = list.filter((x) => x.estado === 'Completado').length;
+      const pend = list.filter((x) => x.estado === 'Pendiente').length;
+      const none = list.filter((x) => x.estado === 'Sin Registro').length;
+      const pct = list.length ? Math.round((done / list.length) * 100) : 0;
+      return {
+        Semestre: sem,
+        Entregable: typeLabel,
+        Docente: docente,
+        'Total Secciones': list.length,
+        Completados: done,
+        Pendientes: pend,
+        'Sin Registro': none,
+        '% Avance': `${pct}%`
+      };
+    });
+
+  const detalleCursos = [...rows]
+    .sort((a, b) => compareValues(a.docente, b.docente, 'asc') || compareValues(a.codigo, b.codigo, 'asc'))
+    .map((r) => ({
+      Semestre: sem,
+      Entregable: typeLabel,
+      Docente: r.docente,
+      Código: r.codigo,
+      Asignatura: r.curso,
+      Sección: r.seccion,
+      Ciclo: r.ciclo || '',
+      Estado: r.estado,
+      'Enlace Drive': r.drive_file_url || ''
+    }));
+
+  const sheets = [
+    { name: 'Resumen por Docente', rows: resumenDocentes },
+    { name: 'Detalle por Curso', rows: detalleCursos }
+  ];
+  if (st.moduleStats?.length) {
+    sheets.push({
+      name: 'Comparativa Entregables',
+      rows: st.moduleStats.map((m) => ({
+        Semestre: sem,
+        Entregable: m.label,
+        Completados: m.done,
+        Total: m.total,
+        '% Cumplimiento': m.failed ? '—' : `${m.pct.toFixed(1)}%`
+      }))
+    });
+  }
+  downloadExcelWorkbook(`cumplimiento_${typeVal}_${sem}.xlsx`, sheets);
+};
+
+window.exportAuditExcel = () => {
+  const sem = semesterSel.value || st.defaultSemestre || '2026-2';
+  const q = (st.searchQuery || document.getElementById('auditSearchInput')?.value || '').trim().toLowerCase();
+
+  if (st.subTabs.auditoria_drive === 'silabos') {
+    const filtered = st.auditRows
+      .map((r) => {
+        const upt = r.carpetas?.url_silabo_upt || {};
+        const ic = r.carpetas?.url_silabo_icacit || {};
+        const okU = Number(upt.count || 0) > 0 || !!upt.na;
+        const okI = Number(ic.count || 0) > 0 || !!ic.na;
+        const estado = r.estado_general === 'Sin Registro' ? 'Sin Registro' : okU && okI ? 'Completado' : 'Pendiente';
+        return { r, upt, ic, okU, okI, estado };
+      })
+      .filter(({ r, estado }) => !q || `${r.docente} ${r.codigo} ${r.curso} ${r.seccion} ${estado}`.toLowerCase().includes(q));
+
+    const rowsOut = filtered.map(({ r, upt, ic, okU, okI, estado }) => ({
+      Semestre: sem,
+      Docente: r.docente,
+      Código: r.codigo,
+      Asignatura: r.curso,
+      Sección: r.seccion,
+      'Sílabo UPT': upt.na ? 'N/A' : okU ? `OK (${upt.count})` : 'Falta',
+      'URL Sílabo UPT': upt.url && upt.url !== '#' ? upt.url : '',
+      'Sílabo ICACIT': ic.na ? 'N/A' : okI ? `OK (${ic.count})` : 'Falta',
+      'URL Sílabo ICACIT': ic.url && ic.url !== '#' ? ic.url : '',
+      'Estado Global': estado
+    }));
+    downloadExcelWorkbook(`silabos_${sem}.xlsx`, [{ name: 'Control de Sílabos', rows: rowsOut }]);
+    return;
+  }
+
+  const cols = getVisibleMatrixCols();
+  const filtered = q
+    ? st.auditRows.filter((r) => `${r.docente} ${r.codigo} ${r.curso} ${r.seccion} ${getAuditRowStatus(r)}`.toLowerCase().includes(q))
+    : st.auditRows;
+
+  const groups = [];
+  cols.forEach((c) => {
+    let g = groups.find((x) => x.cat === c.categoria);
+    if (!g) {
+      g = { cat: c.categoria, items: [] };
+      groups.push(g);
+    }
+    g.items.push(c);
+  });
+
+  const etapasRows = filtered.map((r) => {
+    const doneAll = cols.filter((c) => Number(r.carpetas?.[c.key]?.count || 0) > 0 || r.carpetas?.[c.key]?.na).length;
+    const pct = cols.length ? Math.round((doneAll / cols.length) * 100) : 0;
+    const obj = {
+      Semestre: sem,
+      Docente: r.docente,
+      Código: r.codigo,
+      Asignatura: r.curso,
+      Sección: r.seccion,
+      Estado: getAuditRowStatus(r),
+      'Avance': `${doneAll}/${cols.length}`,
+      '% Avance': `${pct}%`
+    };
+    groups.forEach((g) => {
+      const doneCat = g.items.filter((c) => Number(r.carpetas?.[c.key]?.count || 0) > 0 || r.carpetas?.[c.key]?.na).length;
+      obj[g.cat] = r.estado_general === 'Sin Registro' ? 'Sin carpeta' : `${doneCat}/${g.items.length}`;
+    });
+    obj['Carpeta Drive'] = r.drive_course_folder_url || '';
+    return obj;
+  });
+
+  const matrizRows = filtered.map((r) => {
+    const obj = {
+      Semestre: sem,
+      Docente: r.docente,
+      Código: r.codigo,
+      Asignatura: r.curso,
+      Sección: r.seccion,
+      Estado: getAuditRowStatus(r)
+    };
+    cols.forEach((c) => {
+      const f = r.carpetas?.[c.key];
+      obj[c.etiqueta_corta || c.etiqueta] =
+        r.estado_general === 'Sin Registro' ? 'Sin carpeta' : f?.na ? 'N/A' : Number(f?.count || 0) > 0 ? `OK (${f.count})` : 'Vacío';
+    });
+    return obj;
+  });
+
+  downloadExcelWorkbook(`evidencias_${st.matrixScope}_${sem}.xlsx`, [
+    { name: 'Resumen por Etapas', rows: etapasRows },
+    { name: 'Matriz Carpetas', rows: matrizRows }
+  ]);
+};
+
+window.exportGeneratedReportsExcel = () => {
+  const visible = getFilteredGeneratedReports();
+  const sem = st.genReports.semestre || semesterSel.value || '2026-2';
+  const rowsOut = visible.map((r) => {
+    const dt = r.updated_at ? formatLimaDateTime(r.updated_at) : null;
+    return {
+      Semestre: r.semestre || sem,
+      Tipo: r.typeLabel || r.reportType,
+      Código: r.codigo_curso,
+      Asignatura: r.nombre_curso,
+      Sección: r.seccion,
+      Ciclo: r.ciclo || '',
+      Docente: r.docente_nombre,
+      Estado: r.estado_informe,
+      Firma: r.hasFirma === false ? 'Sin firma' : 'Con firma',
+      Actualizado: dt ? `${dt.fecha} ${dt.hora}`.trim() : '',
+      'URL Informe Drive': r.drive_file_url || ''
+    };
+  });
+  downloadExcelWorkbook(`informes_generados_${sem}.xlsx`, [{ name: 'Informes Generados', rows: rowsOut }]);
+};
+
+window.exportHistoryExcel = () => {
+  const events = getFilteredHistoryEvents();
+  const label = st.history.selectedDate || st.history.month || 'epis';
+  const rowsOut = events.map((ev) => {
+    const { fecha, hora } = formatLimaDateTime(ev.created_at);
+    return {
+      Fecha: fecha,
+      Hora: hora,
+      Rol: ev.actor_rol || '',
+      Usuario: ev.actor_nombre || '',
+      Categoría: ev.categoria || '',
+      Acción: ev.accion || '',
+      Semestre: ev.semestre || '',
+      'Entidad ID': ev.entidad_id || '',
+      Resumen: formatReadableSummary(ev)
+    };
+  });
+  downloadExcelWorkbook(`historial_cambios_${label}.xlsx`, [{ name: 'Historial', rows: rowsOut }]);
+};
+
+window.exportCursosRevisionExcel = () => {
+  const rows = st.cursosRev.rows || [];
+  const sem = st.cursosRev.semestre || semesterSel.value || '2026-2';
+  const q = (document.getElementById('cursosRevSearch')?.value || '').trim().toLowerCase();
+  const cicloFilter = document.getElementById('cursosRevCicloSelect')?.value || '';
+  const areaFilter = document.getElementById('cursosRevAreaSelect')?.value || '';
+  const mode = st.cursosRev.filter || 'all';
+
+  const filtered = rows.filter((r) => {
+    const isRev = r.requiere_revision !== false;
+    if (mode === 'active' && !isRev) return false;
+    if (mode === 'exempt' && isRev) return false;
+    if (cicloFilter && r.ciclo !== cicloFilter) return false;
+    if (areaFilter && r.area_academica !== areaFilter) return false;
+    if (q) {
+      const hay = `${r.codigo_curso} ${r.nombre_curso} ${r.ciclo || ''} ${r.seccion} ${r.docente_nombre} ${r.area_academica || ''} ${r.motivo_no_revision || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const rowsOut = filtered.map((r) => ({
+    Semestre: sem,
+    Código: r.codigo_curso,
+    Asignatura: r.nombre_curso,
+    'Área Académica': r.area_academica || '',
+    Ciclo: r.ciclo || '',
+    Sección: r.seccion,
+    Docente: r.docente_nombre,
+    'Estado Revisión': r.requiere_revision !== false ? 'Corresponde' : 'No corresponde',
+    'Aviso / Motivo': r.motivo_no_revision || ''
+  }));
+  downloadExcelWorkbook(`cursos_revision_${sem}.xlsx`, [{ name: 'Cursos y Revisión', rows: rowsOut }]);
+};
+
+window.exportTeacherHistoryExcel = () => {
+  const { teacherName, semesters, activeSem } = teacherReportState;
+  const visible = activeSem === 'ALL' ? semesters : semesters.filter((s) => s.semestre === activeSem);
+  const safeName = String(teacherName || 'docente')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-zA-Z0-9]+/g, '_')
+    .replace(/^_|_$/g, '')
+    .slice(0, 40);
+
+  const resumenRows = visible.map((s) => ({
+    Docente: teacherName,
+    Semestre: s.semestre,
+    Secciones: s.totalCourses,
+    'Secciones Evaluables': s.reviewableCourses,
+    'Entregables Listos': s.doneDeliverables,
+    'Total Entregables': s.totalDeliverables,
+    '% Cumplimiento': `${s.pct}%`
+  }));
+
+  const detalleRows = [];
+  visible.forEach((s) => {
+    s.courses.forEach((c) => {
+      detalleRows.push({
+        Docente: teacherName,
+        Semestre: s.semestre,
+        Código: c.codigo,
+        Asignatura: c.curso,
+        Sección: c.seccion,
+        Revisión: c.requiere_revision ? 'Corresponde' : 'Exonerado',
+        'Prueba de Entrada': c.requiere_revision ? c.mods.entrada.status : 'N/A',
+        'Portafolio U1': c.requiere_revision ? c.mods.u1.status : 'N/A',
+        'Portafolio U2': c.requiere_revision ? c.mods.u2.status : 'N/A',
+        'Portafolio U3': c.requiere_revision ? c.mods.u3.status : 'N/A',
+        'Evidencias Drive': c.requiere_revision ? c.mods.drive.status : 'N/A',
+        'Informe Final': c.requiere_revision ? c.mods.final.status : 'N/A',
+        'Listos / 6': c.requiere_revision ? `${c.doneCount}/6` : '—',
+        '% Avance': c.requiere_revision ? `${c.pct}%` : 'No aplica'
+      });
+    });
+  });
+
+  downloadExcelWorkbook(`reporte_docente_${safeName || 'epis'}.xlsx`, [
+    { name: 'Resumen Semestres', rows: resumenRows },
+    { name: 'Detalle Cursos', rows: detalleRows }
+  ]);
 };
 
 initAdminDrawerResize();
