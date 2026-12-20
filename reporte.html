@@ -835,8 +835,27 @@
             </label>
           </div>
 
-          <div class="sm:col-span-2 flex items-center justify-between pt-1 border-t border-slate-100">
-            <label class="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer"><input id="u_activo" type="checkbox" checked class="accent-blue-700" /> Usuario Activo</label>
+          <div class="sm:col-span-2 pt-2 border-t border-slate-100 space-y-2.5">
+            <label class="flex items-center gap-2 font-semibold text-slate-700 cursor-pointer">
+              <input id="u_activo" type="checkbox" checked onchange="renderUserReportExcludePicker()" class="accent-blue-700" />
+              Usuario Activo <span class="text-[11px] font-normal text-slate-400">(si lo desactivas, no podrá iniciar sesión)</span>
+            </label>
+
+            <!-- EXCLUSIÓN DE REPORTES POR SEMESTRE -->
+            <div id="uReportExcludeSection" class="hidden rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5 transition-colors">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div class="font-bold text-slate-800 text-[11.5px]">📊 ¿Quitar de los reportes en algún semestre?</div>
+                  <div id="uReportExcludeHint" class="text-[11px] text-slate-500">Marca los semestres donde este docente NO debe aparecer en Cumplimiento, Evidencias y Sílabos ni Informes (sin borrar sus datos históricos).</div>
+                </div>
+                <div class="flex items-center gap-2 text-[10.5px] font-semibold shrink-0">
+                  <button type="button" onclick="setAllUserReportExclusions(true)" class="text-rose-600 hover:underline cursor-pointer">Quitar de todos</button>
+                  <span class="text-slate-300">|</span>
+                  <button type="button" onclick="setAllUserReportExclusions(false)" class="text-blue-700 hover:underline cursor-pointer">Incluir en todos</button>
+                </div>
+              </div>
+              <div id="uReportExcludeList" class="flex flex-wrap gap-1.5"></div>
+            </div>
           </div>
         </div>
         <div id="userModalError" class="text-rose-600 font-medium min-h-[16px]"></div>
@@ -1057,6 +1076,6 @@
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
   <script src="config.js?v=20261220-rev22"></script>
   <script src="api-client.js?v=20261220-rev22"></script>
-  <script src="reporte.js?v=20261220-rev22"></script>
+  <script src="reporte.js?v=20261220-rev23"></script>
 </body>
 </html>

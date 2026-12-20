@@ -49,6 +49,9 @@ const st = {
   allCursosCatalog: [],
   userModalSupSems: new Set(),
   userModalSupCursos: new Set(),
+  userModalReportSems: [],
+  userModalInitialExcluded: new Set(),
+  userModalExcluded: new Set(),
   initialLoaded: false,
   rows: [],
   auditLogs: [],
@@ -984,6 +987,9 @@ window.renderUsersTable = () => {
       } else {
         roleHtml = '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 text-slate-700">Docente</span>';
       }
+      const excludedSems = (u.report_semesters || [])
+        .filter((rs) => rs.total > 0 && rs.active === 0)
+        .map((rs) => rs.semestre);
       const isDocente = u.rol === 'docente';
       return `
       <tr class="hover:bg-slate-50/70">
@@ -1003,6 +1009,7 @@ window.renderUsersTable = () => {
         <td class="py-3 px-3 text-center">
           <div class="inline-flex flex-col items-center gap-1">
             <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${u.activo ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'}">${u.activo ? 'Activo' : 'Inactivo'}</span>
+            ${excludedSems.length ? `<span title="Excluido de reportes y cálculos en: ${esc(excludedSems.join(', '))}" class="px-2 py-0.5 rounded-full text-[9.5px] font-semibold bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap">Oculto: ${esc(excludedSems.join(', '))}</span>` : ''}
             ${(u.must_change_password || u.has_pending_reset) ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">Cambio pendiente</span>' : ''}
           </div>
         </td>
@@ -1145,6 +1152,59 @@ window.renderSupervisorCoursesList = () => {
     .join('');
 };
 
+window.toggleUserReportExcludeSem = (sem, excluded) => {
+  if (excluded) st.userModalExcluded.add(sem);
+  else st.userModalExcluded.delete(sem);
+  renderUserReportExcludePicker();
+};
+
+window.setAllUserReportExclusions = (excludeAll) => {
+  st.userModalExcluded = new Set(excludeAll ? st.userModalReportSems.map((x) => x.semestre) : []);
+  renderUserReportExcludePicker();
+};
+
+window.renderUserReportExcludePicker = () => {
+  const sec = document.getElementById('uReportExcludeSection');
+  const listEl = document.getElementById('uReportExcludeList');
+  const hintEl = document.getElementById('uReportExcludeHint');
+  if (!sec || !listEl) return;
+
+  const sems = st.userModalReportSems || [];
+  if (!sems.length) {
+    sec.classList.add('hidden');
+    return;
+  }
+  sec.classList.remove('hidden');
+
+  const isActivo = Boolean(document.getElementById('u_activo')?.checked);
+  const anyExcluded = st.userModalExcluded.size > 0;
+  sec.className = !isActivo || anyExcluded
+    ? 'rounded-2xl border border-amber-200/90 bg-amber-50/55 p-3.5 space-y-2.5 transition-colors'
+    : 'rounded-2xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5 transition-colors';
+
+  if (hintEl) {
+    hintEl.textContent = !isActivo
+      ? 'Usuario desactivado para iniciar sesión. Marca los semestres en los que también deseas ocultarlo de Cumplimiento, Evidencias y Sílabos e Informes (sus datos históricos se conservan):'
+      : 'Opcional: marca los semestres donde este docente NO debe aparecer en los reportes ni cálculos (sin borrar sus datos):';
+  }
+
+  listEl.innerHTML = sems
+    .map((s) => {
+      const checked = st.userModalExcluded.has(s.semestre);
+      return `<label class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold cursor-pointer transition-colors ${
+        checked
+          ? 'bg-rose-50 border-rose-300 text-rose-800 shadow-2xs'
+          : 'bg-white border-slate-200 text-slate-700 hover:border-amber-300'
+      }">
+        <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleUserReportExcludeSem('${esc(s.semestre)}', this.checked)" class="accent-rose-600" />
+        <span>${esc(s.semestre)}</span>
+        <span class="text-[10px] font-normal ${checked ? 'text-rose-600' : 'text-slate-400'}">(${s.total} curso${s.total === 1 ? '' : 's'})</span>
+        ${checked ? '<span class="text-[9.5px] uppercase font-bold text-rose-700">Oculto</span>' : ''}
+      </label>`;
+    })
+    .join('');
+};
+
 window.openUserModal = (userId = null) => {
   const u = userId ? st.users.find((x) => x.id === userId) : null;
   document.getElementById('userModalTitle').textContent = u ? 'Editar Usuario' : 'Nuevo Usuario';
@@ -1162,6 +1222,27 @@ window.openUserModal = (userId = null) => {
   document.getElementById('u_activo').checked = u ? !!u.activo : true;
   document.getElementById('u_must_change').checked = u ? !!u.must_change_password : true;
   document.getElementById('u_send_reset_chk').checked = false;
+
+  // Semestres con cursos asignados para exclusión opcional de reportes
+  let repSems = Array.isArray(u?.report_semesters) ? u.report_semesters : [];
+  if (!repSems.length && u?.id && Array.isArray(st.cargaData?.carga)) {
+    const semMap = {};
+    st.cargaData.carga
+      .filter((c) => c.docente_id === u.id)
+      .forEach((c) => {
+        const sc = c.semestre || st.cargaData.semestre || semesterSel.value || '2026-2';
+        if (!semMap[sc]) semMap[sc] = { semestre: sc, total: 0, active: 0, excluded: 0 };
+        semMap[sc].total++;
+        if (c.requiere_revision === false) semMap[sc].excluded++;
+        else semMap[sc].active++;
+      });
+    repSems = Object.values(semMap).sort((a, b) => compareValues(a.semestre, b.semestre, 'desc'));
+  }
+  st.userModalReportSems = repSems;
+  const initExcl = repSems.filter((x) => x.total > 0 && x.active === 0).map((x) => x.semestre);
+  st.userModalInitialExcluded = new Set(initExcl);
+  st.userModalExcluded = new Set(initExcl);
+  window.renderUserReportExcludePicker();
 
   const supScope = normalizeSupScope(u?.supervisor_alcance);
   const supChk = document.getElementById('u_es_supervisor');
@@ -1353,6 +1434,13 @@ window.saveUserModal = async () => {
     return;
   }
 
+  const excludeReportSemesters = (st.userModalReportSems || [])
+    .map((x) => x.semestre)
+    .filter((sem) => st.userModalExcluded.has(sem) && !st.userModalInitialExcluded.has(sem));
+  const includeReportSemesters = (st.userModalReportSems || [])
+    .map((x) => x.semestre)
+    .filter((sem) => !st.userModalExcluded.has(sem) && st.userModalInitialExcluded.has(sem));
+
   const manualPassword = document.getElementById('u_password').value;
   const body = {
     id: document.getElementById('u_id').value || null,
@@ -1366,6 +1454,8 @@ window.saveUserModal = async () => {
       all_cursos: supAllCursos,
       cursos: supCursos
     },
+    exclude_report_semesters: excludeReportSemesters,
+    include_report_semesters: includeReportSemesters,
     grado_academico: document.getElementById('u_grado').value.trim(),
     correo_institucional: document.getElementById('u_correo').value.trim(),
     telefono: document.getElementById('u_telefono').value.trim(),
@@ -1396,7 +1486,10 @@ window.saveUserModal = async () => {
     }
 
     closeUserModal();
-    await Promise.all([loadUsersAdmin(), loadCargaAdmin(), loadAllData(), loadDetailedAuditData()]);
+    st.auditRowsLoadedSem = null;
+    const refreshTasks = [loadUsersAdmin(), loadCargaAdmin(), loadAllData(), loadDetailedAuditData(true)];
+    if (st.genReports?.rows?.length) refreshTasks.push(loadGeneratedReportsAdmin());
+    await Promise.all(refreshTasks);
 
     if (resetJson) {
       await showResetResultDialog(resetJson);
