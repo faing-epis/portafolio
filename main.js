@@ -542,34 +542,94 @@ function populateAdminTeacherSwitcher(preferredName = null) {
 
 async function promptDualRoleChoice(teacherObj) {
   const scope = teacherObj?.supervisor_alcance || {};
-  const semTxt = scope.all_semestres !== false ? 'todos los semestres' : `${(scope.semestres || []).length} semestre(s)`;
-  const curTxt = scope.all_cursos !== false ? 'todos los cursos' : `${(scope.cursos || []).length} curso(s)`;
+  const semTxt = scope.all_semestres !== false ? 'Todos los semestres' : `${(scope.semestres || []).length} sem.`;
+  const curTxt = scope.all_cursos !== false ? 'Todos los cursos' : `${(scope.cursos || []).length} curso(s)`;
+  let selectedRole = null;
+
   const choice = await Swal.fire({
-    icon: 'question',
-    title: '¿Cómo deseas ingresar?',
-    width: 480,
+    width: 440,
     allowOutsideClick: false,
     allowEscapeKey: false,
-    html: `<div class="text-xs text-slate-600 space-y-3 text-left">
-      <p>Tu cuenta (<strong>${escapeHtml(teacherObj.nombre_completo || '')}</strong>) tiene acceso tanto como <strong>Docente</strong> como <strong>Supervisor</strong>.</p>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-        <div class="rounded-xl border border-blue-200 bg-blue-50/70 p-3">
-          <div class="font-bold text-blue-900 text-xs">🎓 Modo Docente</div>
-          <div class="text-[11px] text-blue-800/90 mt-1">Ver tus cursos asignados, llenar informes y subir evidencias a Drive.</div>
-        </div>
-        <div class="rounded-xl border border-teal-200 bg-teal-50/70 p-3">
-          <div class="font-bold text-teal-900 text-xs">🛡️ Modo Supervisor</div>
-          <div class="text-[11px] text-teal-800/90 mt-1">Consultar reportes, evidencias y exportar Excel (${escapeHtml(semTxt)} · ${escapeHtml(curTxt)}).</div>
-        </div>
+    padding: '1.5rem 1.5rem 1.35rem',
+    html: `<div class="text-left space-y-4">
+      <div class="text-center space-y-1">
+        <h3 class="text-lg font-bold text-slate-900 tracking-tight">¿Cómo deseas ingresar?</h3>
+        <p class="text-[11.5px] font-medium text-slate-500 truncate">${escapeHtml(teacherObj?.nombre_completo || '')}</p>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <button type="button" data-role-card="docente" class="group relative text-left rounded-2xl border-2 border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50/30 p-3.5 transition-all cursor-pointer focus:outline-none">
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 border border-blue-100 flex items-center justify-center text-base">🎓</span>
+            <span data-role-check class="w-5 h-5 rounded-full border-2 border-slate-300 bg-white flex items-center justify-center text-[11px] font-bold text-white transition-all"></span>
+          </div>
+          <div class="font-bold text-slate-900 text-xs">Docente</div>
+          <div class="text-[11px] text-slate-500 mt-0.5 leading-snug">Mis cursos, informes y evidencias.</div>
+        </button>
+        <button type="button" data-role-card="supervisor" class="group relative text-left rounded-2xl border-2 border-slate-200 bg-white hover:border-teal-300 hover:bg-teal-50/30 p-3.5 transition-all cursor-pointer focus:outline-none">
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 border border-teal-100 flex items-center justify-center text-base">🛡️</span>
+            <span data-role-check class="w-5 h-5 rounded-full border-2 border-slate-300 bg-white flex items-center justify-center text-[11px] font-bold text-white transition-all"></span>
+          </div>
+          <div class="font-bold text-slate-900 text-xs">Supervisor</div>
+          <div class="text-[11px] text-slate-500 mt-0.5 leading-snug">Reportes, evidencias y Excel.</div>
+          <div class="mt-2 inline-block px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[9.5px] font-semibold">${escapeHtml(semTxt)} · ${escapeHtml(curTxt)}</div>
+        </button>
       </div>
     </div>`,
-    showDenyButton: true,
-    confirmButtonText: '🎓 Ingresar como Docente',
-    denyButtonText: '🛡️ Ingresar como Supervisor',
+    confirmButtonText: 'Ingresar →',
     confirmButtonColor: '#1D4ED8',
-    denyButtonColor: '#0F766E'
+    didOpen: (popup) => {
+      const confirmBtn = Swal.getConfirmButton();
+      const cards = popup.querySelectorAll('[data-role-card]');
+      const applySelection = (role) => {
+        selectedRole = role;
+        cards.forEach((card) => {
+          const isDoc = card.dataset.roleCard === 'docente';
+          const isSel = card.dataset.roleCard === role;
+          const chk = card.querySelector('[data-role-check]');
+          card.classList.remove('border-slate-200', 'bg-white', 'border-blue-600', 'bg-blue-50/65', 'ring-2', 'ring-blue-500/20', 'border-teal-600', 'bg-teal-50/65', 'ring-teal-500/20');
+          if (isSel) {
+            card.classList.add(isDoc ? 'border-blue-600' : 'border-teal-600', isDoc ? 'bg-blue-50/65' : 'bg-teal-50/65', 'ring-2', isDoc ? 'ring-blue-500/20' : 'ring-teal-500/20');
+            if (chk) {
+              chk.className = `w-5 h-5 rounded-full border-2 ${isDoc ? 'border-blue-600 bg-blue-600' : 'border-teal-600 bg-teal-600'} flex items-center justify-center text-[11px] font-bold text-white transition-all`;
+              chk.textContent = '✓';
+            }
+          } else {
+            card.classList.add('border-slate-200', 'bg-white');
+            if (chk) {
+              chk.className = 'w-5 h-5 rounded-full border-2 border-slate-300 bg-white flex items-center justify-center text-[11px] font-bold text-white transition-all';
+              chk.textContent = '';
+            }
+          }
+        });
+        if (confirmBtn) {
+          confirmBtn.disabled = !selectedRole;
+          confirmBtn.style.opacity = selectedRole ? '1' : '0.45';
+          confirmBtn.style.cursor = selectedRole ? 'pointer' : 'not-allowed';
+          confirmBtn.style.backgroundColor = selectedRole === 'supervisor' ? '#0F766E' : '#1D4ED8';
+        }
+      };
+
+      if (confirmBtn) {
+        confirmBtn.disabled = true;
+        confirmBtn.style.opacity = '0.45';
+        confirmBtn.style.cursor = 'not-allowed';
+        confirmBtn.style.minWidth = '150px';
+        confirmBtn.style.borderRadius = '0.75rem';
+        confirmBtn.style.fontWeight = '600';
+      }
+
+      cards.forEach((card) => {
+        card.addEventListener('click', () => applySelection(card.dataset.roleCard));
+        card.addEventListener('dblclick', () => {
+          applySelection(card.dataset.roleCard);
+          Swal.clickConfirm();
+        });
+      });
+    },
+    preConfirm: () => selectedRole || false
   });
-  return choice.isDenied ? 'supervisor' : 'docente';
+  return choice.value === 'supervisor' ? 'supervisor' : 'docente';
 }
 
 async function enterPortalWithTeacher(teacherObj, preferredDocente = null, returnTo = null) {

@@ -255,29 +255,94 @@ function canAccessReportPanel(teacher) {
 }
 
 async function promptAdminDualRoleChoice(teacherObj) {
+  const sc = normalizeSupScope(teacherObj?.supervisor_alcance);
+  const scopeMini = formatSupervisorScopeMini(sc);
+  let selectedRole = null;
+
   const res = await Swal.fire({
-    icon: 'question',
-    title: '¿Cómo deseas ingresar?',
-    width: 460,
-    html: `<div class="text-xs text-slate-600 space-y-2.5 text-left">
-      <p>Tu cuenta (<strong class="text-slate-800">${esc(teacherObj?.nombre_completo || '')}</strong>) tiene acceso como <strong>Docente</strong> y como <strong>Supervisor</strong>.</p>
-      <div class="rounded-xl bg-teal-50/70 border border-teal-200/80 p-2.5 text-[11px] text-teal-900">
-        <strong>🛡️ Modo Supervisor:</strong> consulta reportes, evidencias, informes generados y exportaciones a Excel en tus cursos autorizados (solo lectura).
-      </div>
-      <div class="rounded-xl bg-blue-50/70 border border-blue-200/80 p-2.5 text-[11px] text-blue-900">
-        <strong>🎓 Portal Docente:</strong> gestiona y sube los informes de tus propios cursos asignados.
-      </div>
-    </div>`,
-    showDenyButton: true,
-    showCancelButton: false,
+    width: 440,
     allowOutsideClick: false,
     allowEscapeKey: false,
-    confirmButtonText: '🛡️ Ingresar como Supervisor',
-    denyButtonText: '🎓 Ir al Portal Docente',
+    padding: '1.5rem 1.5rem 1.35rem',
+    html: `<div class="text-left space-y-4">
+      <div class="text-center space-y-1">
+        <h3 class="text-lg font-bold text-slate-900 tracking-tight">¿Cómo deseas ingresar?</h3>
+        <p class="text-[11.5px] font-medium text-slate-500 truncate">${esc(teacherObj?.nombre_completo || '')}</p>
+      </div>
+      <div class="grid grid-cols-2 gap-3">
+        <button type="button" data-role-card="docente" class="group relative text-left rounded-2xl border-2 border-slate-200 bg-white hover:border-blue-300 hover:bg-blue-50/30 p-3.5 transition-all cursor-pointer focus:outline-none">
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="w-9 h-9 rounded-xl bg-blue-50 text-blue-700 border border-blue-100 flex items-center justify-center text-base">🎓</span>
+            <span data-role-check class="w-5 h-5 rounded-full border-2 border-slate-300 bg-white flex items-center justify-center text-[11px] font-bold text-white transition-all"></span>
+          </div>
+          <div class="font-bold text-slate-900 text-xs">Docente</div>
+          <div class="text-[11px] text-slate-500 mt-0.5 leading-snug">Mis cursos, informes y evidencias.</div>
+        </button>
+        <button type="button" data-role-card="supervisor" class="group relative text-left rounded-2xl border-2 border-slate-200 bg-white hover:border-teal-300 hover:bg-teal-50/30 p-3.5 transition-all cursor-pointer focus:outline-none">
+          <div class="flex items-center justify-between mb-2.5">
+            <span class="w-9 h-9 rounded-xl bg-teal-50 text-teal-700 border border-teal-100 flex items-center justify-center text-base">🛡️</span>
+            <span data-role-check class="w-5 h-5 rounded-full border-2 border-slate-300 bg-white flex items-center justify-center text-[11px] font-bold text-white transition-all"></span>
+          </div>
+          <div class="font-bold text-slate-900 text-xs">Supervisor</div>
+          <div class="text-[11px] text-slate-500 mt-0.5 leading-snug">Reportes, evidencias y Excel.</div>
+          <div class="mt-2 inline-block px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[9.5px] font-semibold">${esc(scopeMini)}</div>
+        </button>
+      </div>
+    </div>`,
+    confirmButtonText: 'Ingresar →',
     confirmButtonColor: '#0F766E',
-    denyButtonColor: '#1D4ED8'
+    didOpen: (popup) => {
+      const confirmBtn = Swal.getConfirmButton();
+      const cards = popup.querySelectorAll('[data-role-card]');
+      const applySelection = (role) => {
+        selectedRole = role;
+        cards.forEach((card) => {
+          const isDoc = card.dataset.roleCard === 'docente';
+          const isSel = card.dataset.roleCard === role;
+          const chk = card.querySelector('[data-role-check]');
+          card.classList.remove('border-slate-200', 'bg-white', 'border-blue-600', 'bg-blue-50/65', 'ring-2', 'ring-blue-500/20', 'border-teal-600', 'bg-teal-50/65', 'ring-teal-500/20');
+          if (isSel) {
+            card.classList.add(isDoc ? 'border-blue-600' : 'border-teal-600', isDoc ? 'bg-blue-50/65' : 'bg-teal-50/65', 'ring-2', isDoc ? 'ring-blue-500/20' : 'ring-teal-500/20');
+            if (chk) {
+              chk.className = `w-5 h-5 rounded-full border-2 ${isDoc ? 'border-blue-600 bg-blue-600' : 'border-teal-600 bg-teal-600'} flex items-center justify-center text-[11px] font-bold text-white transition-all`;
+              chk.textContent = '✓';
+            }
+          } else {
+            card.classList.add('border-slate-200', 'bg-white');
+            if (chk) {
+              chk.className = 'w-5 h-5 rounded-full border-2 border-slate-300 bg-white flex items-center justify-center text-[11px] font-bold text-white transition-all';
+              chk.textContent = '';
+            }
+          }
+        });
+        if (confirmBtn) {
+          confirmBtn.disabled = !selectedRole;
+          confirmBtn.style.opacity = selectedRole ? '1' : '0.45';
+          confirmBtn.style.cursor = selectedRole ? 'pointer' : 'not-allowed';
+          confirmBtn.style.backgroundColor = selectedRole === 'supervisor' ? '#0F766E' : '#1D4ED8';
+        }
+      };
+
+      if (confirmBtn) {
+        confirmBtn.disabled = true;
+        confirmBtn.style.opacity = '0.45';
+        confirmBtn.style.cursor = 'not-allowed';
+        confirmBtn.style.minWidth = '150px';
+        confirmBtn.style.borderRadius = '0.75rem';
+        confirmBtn.style.fontWeight = '600';
+      }
+
+      cards.forEach((card) => {
+        card.addEventListener('click', () => applySelection(card.dataset.roleCard));
+        card.addEventListener('dblclick', () => {
+          applySelection(card.dataset.roleCard);
+          Swal.clickConfirm();
+        });
+      });
+    },
+    preConfirm: () => selectedRole || false
   });
-  return res.isDenied ? 'docente' : 'supervisor';
+  return res.value === 'docente' ? 'docente' : 'supervisor';
 }
 
 function applyViewerRoleUI() {
