@@ -3193,7 +3193,7 @@ function openFinalReportModal(reportInfo) {
   setModalDriveLink('finalReportModalDriveLink', reportInfo?.drive_file_url || null);
 
   modal.querySelectorAll('input[type="text"], input[type="number"], textarea').forEach((el) => (el.value = ''));
-  modal.querySelectorAll('input[type="radio"]').forEach((el) => (el.checked = false));
+  modal.querySelectorAll('input[type="radio"], input[type="checkbox"]').forEach((el) => (el.checked = false));
 
   if (reportInfo) {
     const res = reportInfo.resumen || {};
@@ -3228,7 +3228,13 @@ function openFinalReportModal(reportInfo) {
     const av = reportInfo.aula_virtual || {};
     Object.keys(av).forEach((k) => {
       const el = document.getElementById(`if_${k}`);
-      if (el) el.value = av[k] || '';
+      if (!el) return;
+      if (el.type === 'checkbox') {
+        const raw = String(av[k] ?? '').trim().toLowerCase();
+        el.checked = Boolean(raw) && !['no', '0', 'false', '-', 'n/a', 'ninguno', 'ninguna'].includes(raw);
+      } else {
+        el.value = av[k] || '';
+      }
     });
   }
 
@@ -3367,12 +3373,12 @@ document.getElementById('saveFinalReportBtn').addEventListener('click', async ()
         obs_recomendaciones: document.getElementById('if_obs_recomendaciones').value
       },
       aula_virtual: {
-        av_material_curso: document.getElementById('if_av_material_curso').value,
-        av_cuestionarios: document.getElementById('if_av_cuestionarios').value,
-        av_tareas: document.getElementById('if_av_tareas').value,
-        av_foros: document.getElementById('if_av_foros').value,
-        av_examenes: document.getElementById('if_av_examenes').value,
-        av_slideshow: document.getElementById('if_av_slideshow').value
+        av_material_curso: document.getElementById('if_av_material_curso').checked ? 'X' : '',
+        av_cuestionarios: document.getElementById('if_av_cuestionarios').checked ? 'X' : '',
+        av_tareas: document.getElementById('if_av_tareas').checked ? 'X' : '',
+        av_foros: document.getElementById('if_av_foros').checked ? 'X' : '',
+        av_examenes: document.getElementById('if_av_examenes').checked ? 'X' : '',
+        av_slideshow: document.getElementById('if_av_slideshow').checked ? 'X' : ''
       },
       ...getSignaturePayload('final', existing?.firma_drive_url)
     }
